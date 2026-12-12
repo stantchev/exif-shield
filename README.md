@@ -1,6 +1,10 @@
 # EXIF Shield
 
 <p align="center">
+  <img src="exif-shield-logo.jpg" alt="EXIF Shield Logo - Image Metadata Sanitization & Privacy Protection" width="220">
+</p>
+
+<p align="center">
   <strong>Image Metadata Sanitization & Privacy Protection</strong>
 </p>
 
@@ -28,6 +32,14 @@ When images are uploaded to websites, social media platforms, forums, or shared 
 **EXIF Shield** is a lightweight Python-based privacy and security utility that processes images, removes their original embedded metadata through image reconstruction, and generates a new, controlled EXIF metadata structure.
 
 Its primary purpose is to reduce unnecessary metadata exposure and help users maintain better control over the information embedded in their photographs.
+
+## Demonstration
+
+Below is a demonstration showing how EXIF Shield strips sensitive embedded metadata (such as exact GPS coordinates, exact capture time, and camera/device specifics) and replaces it with a generic, controlled profile:
+
+<p align="center">
+  <img src="exif-shield-demo-image.jpg" alt="EXIF Shield Before and After Demonstration" width="100%">
+</p>
 
 ## Key Features
 
