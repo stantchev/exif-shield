@@ -1,0 +1,2166 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXIF Shield — Image Metadata Sanitization &amp; Digital Privacy Utility</title>
+  <meta name="description" content="EXIF Shield is an open-source Python privacy utility by stantchev that strips GPS coordinates, device serials, and sensitive EXIF metadata through pixel reconstruction before you share images online." />
+  <meta name="keywords" content="EXIF Shield, EXIF metadata sanitizer, strip GPS from photos, Python privacy tool, OSINT image protection, piexif, Pillow, remove EXIF data, stantchev" />
+  <meta name="author" content="stantchev" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://github.com/stantchev/exif-shield" />
+
+  <!-- Open Graph / Social SEO -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="EXIF Shield — Privacy Starts With What You Share" />
+  <meta property="og:description" content="Reconstruct images from raw pixels, strip leaking GPS &amp; device metadata, and inject a controlled EXIF profile automatically with Python." />
+  <meta property="og:url" content="https://github.com/stantchev/exif-shield" />
+  <meta property="og:site_name" content="EXIF Shield" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="EXIF Shield — Image Metadata Sanitization &amp; Privacy" />
+  <meta name="twitter:description" content="One photo can leak your GPS coordinates, home address, and device fingerprint. Sanitize images before sharing." />
+
+  <!-- Structured Data: SoftwareApplication + FAQPage for Rich Search Snippets -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "EXIF Shield",
+        "operatingSystem": "Windows, macOS, Linux",
+        "applicationCategory": "SecurityApplication",
+        "softwareVersion": "1.0.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://github.com/stantchev/exif-shield",
+        "author": {
+          "@type": "Person",
+          "name": "stantchev"
+        },
+        "description": "A lightweight Python security utility designed to remove potentially sensitive metadata from digital images via pixel reconstruction and controlled EXIF generation.",
+        "programmingLanguage": "Python 3.10+",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does pixel reconstruction differ from simply deleting EXIF tags?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Simply deleting EXIF tags leaves ancillary metadata chunks, embedded thumbnails, or proprietary MakerNotes intact. EXIF Shield decodes the raw image pixels using Pillow and constructs a brand-new image canvas from scratch before writing controlled metadata."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does EXIF Shield inject a predefined iPhone 15 Pro profile instead of leaving EXIF empty?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Completely stripped images can sometimes stand out as manually scrubbed. Generating a uniform, controlled EXIF profile replaces identifying camera serials and timestamps with standardized baseline values while strictly excluding GPS coordinates."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does EXIF Shield remove GPS coordinates and hidden MakerNotes?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. EXIF Shield never writes GPS IFD tags into the reconstructed JPEG and discards manufacturer-specific MakerNotes, embedded preview thumbnails, and software history tags."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What image formats are supported by EXIF Shield?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "EXIF Shield accepts JPEG/JPG, PNG, TIFF/TIF, and WebP input files and normalizes all processed outputs into sequential JPEG files (IMG_001.jpg, IMG_002.jpg, etc.)."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <!-- Editorial & Technical Fonts: Syne, Space Grotesk, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Syne', 'sans-serif'],
+            sans: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#050608',
+            surface: '#0B0D12',
+            ivory: '#F4F3EF',
+            muted: '#8A909E',
+            laser: '#00E5FF',
+            crimson: '#FF3B5C',
+            emeraldOk: '#10B981',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --bg-obsidian: #050608;
+      --surface-card: #0B0D12;
+      --ivory: #F4F3EF;
+      --laser: #00E5FF;
+      --crimson: #FF3B5C;
+      --emerald: #10B981;
+      --hairline: rgba(255, 255, 255, 0.09);
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-obsidian);
+      color: var(--ivory);
+    }
+
+    body {
+      background-color: var(--bg-obsidian);
+      color: var(--ivory);
+      font-family: 'Space Grotesk', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Subtle Film Grain Overlay for Tactile Awwwards Editorial Depth */
+    .film-grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 45;
+      opacity: 0.032;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #050608;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #222631;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--laser);
+    }
+
+    /* Hairline Architectural Borders */
+    .hairline-border {
+      border: 1px solid var(--hairline);
+    }
+    .hairline-b {
+      border-bottom: 1px solid var(--hairline);
+    }
+    .hairline-t {
+      border-top: 1px solid var(--hairline);
+    }
+    .hairline-r {
+      border-right: 1px solid var(--hairline);
+    }
+
+    /* Studio Surface Panel */
+    .studio-panel {
+      background: rgba(11, 13, 18, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .studio-panel-interactive {
+      transition: border-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
+    }
+    .studio-panel-interactive:hover {
+      border-color: rgba(0, 229, 255, 0.45);
+      background: rgba(14, 18, 26, 0.92);
+    }
+
+    /* Staggered Kinetic Text Reveal */
+    .reveal-up {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1), transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .reveal-up.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Custom Magnetic Cursor Follower (Desktop Only) */
+    @media (pointer: fine) {
+      #cursor-follower {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 28px;
+        height: 28px;
+        border: 1px solid rgba(0, 229, 255, 0.65);
+        border-radius: 9999px;
+        pointer-events: none;
+        z-index: 60;
+        transform: translate3d(-100px, -100px, 0);
+        transition: width 0.2s ease, height 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+        mix-blend-mode: screen;
+      }
+      #cursor-follower.is-hovering {
+        width: 52px;
+        height: 52px;
+        border-color: #00E5FF;
+        background-color: rgba(0, 229, 255, 0.08);
+      }
+    }
+
+    /* Laser Scan Sweep Animation */
+    @keyframes laserSweep {
+      0% { top: 0%; opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 1; }
+      100% { top: 100%; opacity: 0; }
+    }
+    .laser-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #00E5FF, #10B981, #00E5FF, transparent);
+      box-shadow: 0 0 18px #00E5FF, 0 0 36px #00E5FF;
+      animation: laserSweep 1.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+      z-index: 30;
+    }
+
+    /* Accordion Smooth Height Transition */
+    .accordion-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .accordion-item[data-open="true"] .accordion-content {
+      grid-template-rows: 1fr;
+    }
+    .accordion-inner {
+      overflow: hidden;
+    }
+    .accordion-item[data-open="true"] .accordion-icon {
+      transform: rotate(45deg);
+      color: #00E5FF;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-400 selection:text-black">
+
+  <!-- Film Grain & Custom Cursor -->
+  <div class="film-grain" aria-hidden="true"></div>
+  <div id="cursor-follower" class="hidden md:block" aria-hidden="true"></div>
+
+  <!-- 4K Retina-Scaled 3D Neural Network & Morphing Core Canvas -->
+  <canvas id="neural-morph-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-0" aria-hidden="true"></canvas>
+
+  <!-- Live 3D Topology HUD Telemetry Pill (Bottom-Left) -->
+  <div id="topology-hud" class="fixed bottom-6 left-6 z-40 hidden sm:flex items-center gap-3 px-4 py-2.5 rounded-full studio-panel border-white/15 font-mono text-[11px] pointer-events-none transition-all duration-300">
+    <span id="hud-dot" class="w-2 h-2 rounded-full bg-laser animate-pulse"></span>
+    <span class="text-muted">MORPH_3D:</span>
+    <span id="hud-shape-name" class="text-ivory font-bold tracking-wider">01 // CAMERA_APERTURE_IRIS</span>
+    <span class="text-white/20">|</span>
+    <span id="hud-shape-desc" class="text-laser">OPTICAL CAPTURE</span>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div id="toast-stack" role="status" aria-live="polite" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Scroll & 3D Morph Stage Progress Bar -->
+  <div class="fixed top-0 left-0 right-0 h-[2px] bg-white/5 z-50 pointer-events-none">
+    <div id="scroll-progress-bar" class="h-full bg-gradient-to-r from-cyan-400 via-sky-300 to-emerald-400 w-0 transition-all duration-75"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- EDITORIAL NAVIGATION HEADER                                           -->
+  <!-- ===================================================================== -->
+  <header class="fixed top-0 inset-x-0 z-40 bg-[#050608]/80 backdrop-blur-xl hairline-b">
+    <nav class="max-w-[1400px] mx-auto px-4 sm:px-8 h-16 sm:h-20 flex items-center justify-between" aria-label="Main Navigation">
+
+      <!-- Left: EXIF Shield Emblem + Monospace Tag -->
+      <a href="#hero" class="flex items-center gap-3.5 group magnetic-target" aria-label="EXIF Shield Home">
+        <div class="relative w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden hairline-border bg-[#090D16] flex items-center justify-center">
+          <img
+            src="watermarked_img_7406034861245399727.jpg"
+            alt="EXIF Shield Official Logo"
+            class="w-full h-full object-cover"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='block';"
+          />
+          <!-- Bespoke Geometric Crest Fallback -->
+          <svg style="display:none;" viewBox="0 0 120 120" class="w-8 h-8" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M22 36H14V84H22M98 36H106V84H98" stroke="#00E5FF" stroke-width="3" stroke-linecap="round" />
+            <path d="M60 12L96 26V58C96 82.5 80.5 101.5 60 109C39.5 101.5 24 82.5 24 58V26L60 12Z" fill="#0D1B33" stroke="#F4F3EF" stroke-width="3.5" />
+            <circle cx="60" cy="59" r="21" fill="#050608" stroke="#00E5FF" stroke-width="2.5" />
+            <path d="M60 41L69 54H51L60 41Z" fill="#00E5FF" />
+            <path d="M76 51L71 66L61 55L76 51Z" fill="#F4F3EF" />
+            <path d="M71 71L56 73L63 60L71 71Z" fill="#38BDF8" />
+            <path d="M49 72L48 57L60 64L49 72Z" fill="#94A3B8" />
+            <path d="M44 52L58 46L54 60L44 52Z" fill="#00E5FF" />
+            <circle cx="60" cy="59" r="6" fill="#050608" stroke="#F4F3EF" stroke-width="1.5" />
+          </svg>
+        </div>
+        <div class="flex flex-col">
+          <span class="font-display font-extrabold text-base sm:text-lg tracking-tight leading-none text-ivory">
+            EXIF <span class="text-laser">SHIELD</span>
+          </span>
+          <span class="font-mono text-[10px] tracking-[0.2em] text-muted uppercase mt-1">
+            PY 3.10+ // MIT
+          </span>
+        </div>
+      </a>
+
+      <!-- Center: Architectural Navigation Links -->
+      <div class="hidden lg:flex items-center gap-8 font-mono text-xs uppercase tracking-widest text-muted">
+        <a href="#leak-vectors" class="hover:text-ivory transition-colors magnetic-target">01. Leak Vectors</a>
+        <a href="#forensic-lab" class="hover:text-ivory transition-colors magnetic-target flex items-center gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-laser animate-pulse"></span>
+          02. X-Ray Lab
+        </a>
+        <a href="#architecture" class="hover:text-ivory transition-colors magnetic-target">03. Pipeline</a>
+        <a href="#cli-quickstart" class="hover:text-ivory transition-colors magnetic-target">04. CLI</a>
+        <a href="#faqs" class="hover:text-ivory transition-colors magnetic-target">05. FAQs</a>
+      </div>
+
+      <!-- Right: Live Morph Telemetry + GitHub CTA -->
+      <div class="flex items-center gap-3 sm:gap-4">
+        <div class="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-full hairline-border bg-white/[0.02] font-mono text-[11px] text-muted">
+          <span id="nav-status-dot" class="w-1.5 h-1.5 rounded-full bg-laser"></span>
+          <span>TOPOLOGY:</span>
+          <span id="nav-topology-label" class="text-laser font-semibold">CAMERA_IRIS</span>
+        </div>
+
+        <a
+          href="https://github.com/stantchev/exif-shield"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="magnetic-target inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-ivory text-obsidian hover:bg-laser hover:text-obsidian font-mono text-xs font-bold uppercase tracking-wider transition-colors"
+        >
+          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+          </svg>
+          <span>Source</span>
+        </a>
+
+        <!-- Mobile Menu Button -->
+        <button
+          id="mobile-nav-toggle"
+          type="button"
+          aria-label="Toggle Menu"
+          aria-expanded="false"
+          class="lg:hidden p-2.5 rounded-xl hairline-border text-ivory hover:border-laser"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Mobile Drawer -->
+    <div id="mobile-nav-drawer" class="hidden lg:hidden bg-[#050608]/95 hairline-b px-6 py-5 space-y-3 font-mono text-xs uppercase tracking-widest">
+      <a href="#leak-vectors" class="block py-2 text-muted hover:text-laser">01 // What Data Can You Leak?</a>
+      <a href="#forensic-lab" class="block py-2 text-laser">02 // Interactive Forensic X-Ray</a>
+      <a href="#architecture" class="block py-2 text-muted hover:text-laser">03 // 7-Step Pipeline &amp; Matrix</a>
+      <a href="#cli-quickstart" class="block py-2 text-muted hover:text-laser">04 // CLI Quickstart</a>
+      <a href="#faqs" class="block py-2 text-muted hover:text-laser">05 // FAQs</a>
+    </div>
+  </header>
+
+  <main class="relative z-10">
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 1: HERO — KINETIC EDITORIAL + 4K 3D MORPH STAGE 0 (IRIS)      -->
+    <!-- ===================================================================== -->
+    <section id="hero" data-morph-stage="0" class="min-h-screen pt-28 pb-16 sm:pt-36 sm:pb-24 flex flex-col justify-between hairline-b relative">
+      <div class="max-w-[1400px] mx-auto px-4 sm:px-8 w-full my-auto">
+
+        <!-- Top Metadata Eyebrow Strip -->
+        <div class="flex flex-wrap items-center justify-between gap-4 pb-8 mb-8 hairline-b reveal-up">
+          <div class="flex items-center gap-3 font-mono text-xs text-muted">
+            <span class="px-2.5 py-1 rounded bg-laser/10 text-laser border border-laser/30 font-semibold">V1.0 // STANTCHEV</span>
+            <span>IMAGE METADATA SANITIZATION &amp; PRIVACY PROTECTION</span>
+          </div>
+          <div class="font-mono text-xs text-muted hidden sm:flex items-center gap-6">
+            <span>INPUT: <strong class="text-ivory">JPG · PNG · TIFF · WEBP</strong></span>
+            <span>OUTPUT: <strong class="text-emerald-400">IMG_001.JPG</strong></span>
+          </div>
+        </div>
+
+        <!-- Monumental Editorial Headline -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-end">
+          <div class="lg:col-span-9 space-y-6">
+            <h1 class="font-display font-extrabold text-5xl sm:text-7xl lg:text-[92px] tracking-tight leading-[0.94] uppercase reveal-up">
+              <span class="block text-ivory">One Photo.</span>
+              <span class="block text-transparent bg-clip-text bg-gradient-to-r from-ivory via-cyan-200 to-laser">Zero Secrets</span>
+              <span class="block text-ivory">Left Behind.</span>
+            </h1>
+          </div>
+
+          <!-- Hero Crest Emblem Card -->
+          <div class="lg:col-span-3 flex lg:justify-end reveal-up">
+            <div class="studio-panel rounded-2xl p-4 w-full max-w-[260px] space-y-3">
+              <div class="aspect-square rounded-xl overflow-hidden hairline-border bg-[#070A12] relative">
+                <img
+                  src="watermarked_img_7406034861245399727.jpg"
+                  alt="EXIF Shield Emblem"
+                  class="w-full h-full object-cover"
+                  onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                />
+                <div style="display:none;" class="w-full h-full flex-col items-center justify-center p-4 bg-[#070B14]">
+                  <svg viewBox="0 0 200 200" class="w-32 h-32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M36 52H22V148H36M164 52H178V148H164" stroke="#00E5FF" stroke-width="3.5" stroke-linecap="round" />
+                    <path d="M100 18L160 40V94C160 135 134 166 100 180C66 166 40 135 40 94V40L100 18Z" fill="#0F2347" stroke="#F4F3EF" stroke-width="4.5" />
+                    <circle cx="100" cy="96" r="36" fill="#050608" stroke="#00E5FF" stroke-width="3.5" />
+                    <path d="M100 64L115 87H85L100 64Z" fill="#00E5FF" />
+                    <path d="M128 81L120 107L102 90L128 81Z" fill="#F4F3EF" />
+                    <path d="M120 117L93 120L105 97L120 117Z" fill="#38BDF8" />
+                    <path d="M81 119L79 92L100 104L81 119Z" fill="#94A3B8" />
+                    <path d="M74 83L98 73L91 97L74 83Z" fill="#00E5FF" />
+                    <circle cx="100" cy="96" r="11" fill="#050608" stroke="#F4F3EF" stroke-width="2" />
+                  </svg>
+                  <span class="font-display font-bold text-xs tracking-widest mt-2 text-ivory">EXIF SHIELD</span>
+                </div>
+              </div>
+              <div class="flex items-center justify-between font-mono text-[11px]">
+                <span class="text-muted">PRIVACY ENGINE</span>
+                <span class="text-emerald-400 font-semibold">PILLOW + PIEXIF</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Hero Action Bar & Lead Description -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center mt-12 pt-10 hairline-t reveal-up">
+          <p class="lg:col-span-6 text-base sm:text-lg text-slate-300 leading-relaxed">
+            Modern smartphones silently embed <strong class="text-ivory">GPS coordinates, device serials, lens telemetry, and exact capture timestamps</strong> into every photograph. <strong class="text-laser">EXIF Shield</strong> reconstructs your images from raw pixels, purges sensitive headers, and injects a clean, standardized EXIF profile before you share online.
+          </p>
+
+          <div class="lg:col-span-6 flex flex-wrap lg:justify-end items-center gap-3.5">
+            <a
+              href="#forensic-lab"
+              class="magnetic-target inline-flex items-center gap-3 px-6 py-4 rounded-full bg-laser text-obsidian font-mono text-xs sm:text-sm font-bold uppercase tracking-wider hover:bg-white transition-colors"
+            >
+              <span>Launch Live X-Ray Lab</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M17 8l4 4m0 0l-4 4m4-4H3" />
+              </svg>
+            </a>
+
+            <button
+              type="button"
+              data-copy-cmd="git clone https://github.com/stantchev/exif-shield.git"
+              class="magnetic-target copy-trigger inline-flex items-center gap-3 px-5 py-4 rounded-full studio-panel hover:border-laser font-mono text-xs text-ivory transition-colors"
+            >
+              <span class="text-laser">$</span>
+              <span class="truncate max-w-[210px] sm:max-w-none">git clone .../exif-shield.git</span>
+              <svg class="w-4 h-4 text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Scroll Cue -->
+      <div class="max-w-[1400px] mx-auto px-4 sm:px-8 w-full pt-10 flex items-center justify-between font-mono text-[11px] text-muted">
+        <span>SCROLL TO MORPH 3D FORENSIC MATRIX</span>
+        <span class="hidden sm:inline">PRIVACY STARTS WITH WHAT YOU SHARE</span>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 2: WHAT DATA CAN YOU LEAK WITH ONE PHOTO? (STAGE 1: GPS PIN)  -->
+    <!-- ===================================================================== -->
+    <section id="leak-vectors" data-morph-stage="1" class="py-24 sm:py-32 hairline-b relative">
+      <div class="max-w-[1400px] mx-auto px-4 sm:px-8">
+
+        <!-- Section Header -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end mb-16 reveal-up">
+          <div class="lg:col-span-8 space-y-4">
+            <div class="font-mono text-xs uppercase tracking-[0.25em] text-crimson flex items-center gap-2.5">
+              <span class="w-2 h-2 rounded-full bg-crimson animate-ping"></span>
+              01 // OSINT &amp; DIGITAL FORENSICS EXPOSURE
+            </div>
+            <h2 class="font-display font-extrabold text-3xl sm:text-5xl lg:text-6xl tracking-tight leading-[1.02] text-ivory">
+              What Data Can You Leak With <span class="text-crimson">One Photo?</span>
+            </h2>
+          </div>
+          <p class="lg:col-span-4 text-sm sm:text-base text-muted leading-relaxed">
+            Select any of the six hidden metadata vectors below to inspect real-world OSINT attack scenarios, raw EXIF hex/tag payloads, and how <strong class="text-ivory">EXIF Shield</strong> neutralizes them.
+          </p>
+        </div>
+
+        <!-- Interactive 6-Vector Grid + Live Forensic Dossier Drawer -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+          <!-- Left 7 Columns: 6 Interactive Telemetry Cards -->
+          <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4" id="leak-cards-grid">
+
+            <!-- Vector 1: GPS -->
+            <button
+              type="button"
+              data-vector="gps"
+              class="leak-card active text-left studio-panel rounded-2xl p-6 border-crimson/60 bg-crimson/[0.06] transition-all focus:outline-none"
+            >
+              <div class="flex items-center justify-between font-mono text-xs mb-4">
+                <span class="text-crimson font-bold">VECTOR 01 // CRITICAL</span>
+                <span class="px-2 py-0.5 rounded bg-crimson/20 text-crimson text-[10px]">GPS IFD</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-ivory mb-2">Exact GPS &amp; Altitude</h3>
+              <p class="text-xs sm:text-sm text-muted leading-relaxed">
+                Pinpoints your home address, workplace, or school within 3 meters using latitude, longitude, elevation, and compass bearing.
+              </p>
+            </button>
+
+            <!-- Vector 2: Timestamp -->
+            <button
+              type="button"
+              data-vector="timestamp"
+              class="leak-card text-left studio-panel studio-panel-interactive rounded-2xl p-6 transition-all focus:outline-none"
+            >
+              <div class="flex items-center justify-between font-mono text-xs mb-4">
+                <span class="text-amber-400 font-bold">VECTOR 02 // HIGH</span>
+                <span class="px-2 py-0.5 rounded bg-white/5 text-muted text-[10px]">DateTimeOriginal</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-ivory mb-2">Timestamps &amp; Routine</h3>
+              <p class="text-xs sm:text-sm text-muted leading-relaxed">
+                Sub-second capture timestamps and timezone offsets reveal your daily schedule, sleep hours, and travel patterns.
+              </p>
+            </button>
+
+            <!-- Vector 3: Device Fingerprint -->
+            <button
+              type="button"
+              data-vector="device"
+              class="leak-card text-left studio-panel studio-panel-interactive rounded-2xl p-6 transition-all focus:outline-none"
+            >
+              <div class="flex items-center justify-between font-mono text-xs mb-4">
+                <span class="text-crimson font-bold">VECTOR 03 // CRITICAL</span>
+                <span class="px-2 py-0.5 rounded bg-white/5 text-muted text-[10px]">BodySerialNumber</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-ivory mb-2">Device &amp; Serial Numbers</h3>
+              <p class="text-xs sm:text-sm text-muted leading-relaxed">
+                Links anonymous accounts together by matching unique camera body serials, smartphone model IDs, and OS build numbers.
+              </p>
+            </button>
+
+            <!-- Vector 4: Lens & Optics -->
+            <button
+              type="button"
+              data-vector="optics"
+              class="leak-card text-left studio-panel studio-panel-interactive rounded-2xl p-6 transition-all focus:outline-none"
+            >
+              <div class="flex items-center justify-between font-mono text-xs mb-4">
+                <span class="text-cyan-400 font-bold">VECTOR 04 // MEDIUM</span>
+                <span class="px-2 py-0.5 rounded bg-white/5 text-muted text-[10px]">LensSerialNumber</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-ivory mb-2">Lens &amp; Exposure Telemetry</h3>
+              <p class="text-xs sm:text-sm text-muted leading-relaxed">
+                Focal length, aperture, ISO, and shutter speed expose whether a shot was taken indoors, through a window, or with a telephoto lens.
+              </p>
+            </button>
+
+            <!-- Vector 5: Software & Author -->
+            <button
+              type="button"
+              data-vector="software"
+              class="leak-card text-left studio-panel studio-panel-interactive rounded-2xl p-6 transition-all focus:outline-none"
+            >
+              <div class="flex items-center justify-between font-mono text-xs mb-4">
+                <span class="text-amber-400 font-bold">VECTOR 05 // HIGH</span>
+                <span class="px-2 py-0.5 rounded bg-white/5 text-muted text-[10px]">UserComment / XMP</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-ivory mb-2">Software &amp; Owner Tags</h3>
+              <p class="text-xs sm:text-sm text-muted leading-relaxed">
+                Editing suites, OS usernames, copyright strings, and user comments frequently embed your real name or workstation hostname.
+              </p>
+            </button>
+
+            <!-- Vector 6: Embedded Thumbnails -->
+            <button
+              type="button"
+              data-vector="thumbnail"
+              class="leak-card text-left studio-panel studio-panel-interactive rounded-2xl p-6 transition-all focus:outline-none"
+            >
+              <div class="flex items-center justify-between font-mono text-xs mb-4">
+                <span class="text-crimson font-bold">VECTOR 06 // CRITICAL</span>
+                <span class="px-2 py-0.5 rounded bg-white/5 text-muted text-[10px]">IFD1 Thumbnail</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-ivory mb-2">Uncropped Thumbnails</h3>
+              <p class="text-xs sm:text-sm text-muted leading-relaxed">
+                Many editors crop the main image while leaving the original uncropped preview thumbnail hidden inside EXIF IFD1.
+              </p>
+            </button>
+
+          </div>
+
+          <!-- Right 5 Columns: Live Forensic Dossier Inspector -->
+          <div class="lg:col-span-5 studio-panel rounded-3xl p-6 sm:p-8 border-white/15 lg:sticky lg:top-28 space-y-6" id="vector-dossier">
+            <div class="flex items-center justify-between pb-4 hairline-b">
+              <span id="dossier-badge" class="px-3 py-1 rounded-full font-mono text-xs font-bold bg-crimson/20 text-crimson border border-crimson/40">
+                THREAT DOSSIER // 01
+              </span>
+              <span id="dossier-tag" class="font-mono text-xs text-muted">EXIF.GPSInfo</span>
+            </div>
+
+            <div class="space-y-2">
+              <h3 id="dossier-title" class="font-display font-extrabold text-2xl sm:text-3xl text-ivory">
+                Exact GPS Coordinates &amp; Altitude
+              </h3>
+              <p id="dossier-scenario" class="text-sm text-slate-300 leading-relaxed">
+                <strong class="text-ivory">OSINT Scenario:</strong> Posting a single photo taken from a bedroom window or driveway lets anyone extract exact decimal coordinates and map your residence on satellite imagery.
+              </p>
+            </div>
+
+            <!-- Raw Leaked Payload vs EXIF Shield Output -->
+            <div class="space-y-3 font-mono text-xs">
+              <div class="rounded-xl bg-[#07080B] border border-crimson/35 p-4 space-y-1.5">
+                <div class="text-crimson font-bold flex items-center justify-between">
+                  <span>✕ RAW EXIF PAYLOAD (BEFORE)</span>
+                  <span>LEAKING</span>
+                </div>
+                <pre id="dossier-raw" class="text-rose-200/90 whitespace-pre-wrap leading-relaxed">GPSLatitudeRef : N
+GPSLatitude    : 37° 46' 29.74" (37.774929)
+GPSLongitudeRef: W
+GPSLongitude   : 122° 25' 9.89" (-122.419416)
+GPSAltitude    : 124.4 m Above Sea Level</pre>
+              </div>
+
+              <div class="rounded-xl bg-[#070B0E] border border-emerald-500/35 p-4 space-y-1.5">
+                <div class="text-emerald-400 font-bold flex items-center justify-between">
+                  <span>✓ EXIF SHIELD OUTPUT (AFTER)</span>
+                  <span>NEUTRALIZED</span>
+                </div>
+                <pre id="dossier-clean" class="text-emerald-200/90 whitespace-pre-wrap leading-relaxed">GPSInfo IFD    : [EXCLUDED — NOT WRITTEN]
+Pixel Matrix   : Reconstructed via Pillow
+Exposure Risk  : 0.00% Location Leakage</pre>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 3: INTERACTIVE LIVE FORENSIC X-RAY & SANITIZATION LAB (STAGE 2) -->
+    <!-- ===================================================================== -->
+    <section id="forensic-lab" data-morph-stage="2" class="py-24 sm:py-32 hairline-b relative">
+      <div class="max-w-[1400px] mx-auto px-4 sm:px-8">
+
+        <!-- Header & Mode Controls -->
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-8 mb-12 reveal-up">
+          <div class="space-y-3 max-w-2xl">
+            <div class="font-mono text-xs uppercase tracking-[0.25em] text-laser">
+              02 // INTERACTIVE CLIENT-SIDE X-RAY LAB
+            </div>
+            <h2 class="font-display font-extrabold text-3xl sm:text-5xl tracking-tight text-ivory">
+              Inspect &amp; Sanitize <span class="text-laser">In Real Time</span>
+            </h2>
+            <p class="text-sm sm:text-base text-muted">
+              Test <strong class="text-ivory">EXIF Shield</strong> using our built-in forensic sample (<code class="text-laser font-mono">photo_2026.jpg</code>) or drop any local JPEG/PNG/WebP photo to inspect and scrub its actual metadata right inside your browser.
+            </p>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="magnetic-target cursor-pointer inline-flex items-center gap-2.5 px-4 py-3 rounded-xl studio-panel hover:border-laser font-mono text-xs text-ivory transition-colors">
+              <svg class="w-4 h-4 text-laser" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+              </svg>
+              <span>Inspect Local Image</span>
+              <input id="local-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/tiff" class="hidden" />
+            </label>
+
+            <button
+              id="btn-reset-sample"
+              type="button"
+              class="magnetic-target px-4 py-3 rounded-xl studio-panel hover:border-white/30 font-mono text-xs text-muted hover:text-ivory transition-colors"
+            >
+              Load Sample File
+            </button>
+
+            <button
+              id="btn-trigger-sanitization"
+              type="button"
+              class="magnetic-target inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-laser text-obsidian font-mono text-xs font-bold uppercase tracking-wider hover:bg-white transition-colors"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+              <span>Run EXIF Shield</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Lab Split-Screen Arena -->
+        <div id="lab-arena" class="studio-panel rounded-3xl p-5 sm:p-8 relative overflow-hidden">
+          <div id="lab-laser-container" class="hidden absolute inset-0 pointer-events-none z-30"></div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+            <!-- LEFT: BEFORE (ORIGINAL LEAKING FILE) -->
+            <div class="lg:col-span-6 rounded-2xl bg-[#07090E] border border-crimson/35 p-5 sm:p-6 flex flex-col justify-between space-y-5">
+              <div class="space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full font-mono text-[11px] font-bold bg-crimson/15 text-crimson border border-crimson/40">
+                    <span class="w-1.5 h-1.5 rounded-full bg-crimson animate-ping"></span>
+                    BEFORE // UNSANITIZED INPUT
+                  </span>
+                  <span id="lab-before-filename" class="font-mono text-xs text-rose-300">photo_2026.jpg</span>
+                </div>
+
+                <!-- Visual Viewport -->
+                <div class="relative h-52 rounded-xl overflow-hidden hairline-border bg-[#0A0D14] flex items-center justify-center">
+                  <img id="lab-before-img" alt="Original Uploaded Preview" class="hidden w-full h-full object-cover" />
+                  <!-- Built-in Architectural Forensic Sample Illustration -->
+                  <svg id="lab-before-svg" viewBox="0 0 480 210" class="w-full h-full object-cover" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                      <linearGradient id="forensicSky" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#0C192C" />
+                        <stop offset="100%" stop-color="#1E3A5F" />
+                      </linearGradient>
+                    </defs>
+                    <rect width="480" height="210" fill="url(#forensicSky)" />
+                    <path d="M0 135 Q120 95 250 132 T480 120 V210 H0 Z" fill="#090D16" />
+                    <rect x="115" y="55" width="8" height="82" fill="#FF3B5C" opacity="0.85" />
+                    <rect x="310" y="68" width="7" height="69" fill="#FF3B5C" opacity="0.85" />
+                    <path d="M45 135 Q118 58 215 108 Q313 68 415 135" stroke="#FF3B5C" stroke-width="2" fill="none" />
+                    <!-- Reticle -->
+                    <circle cx="195" cy="105" r="34" stroke="#FF3B5C" stroke-width="1.2" stroke-dasharray="4 3" fill="rgba(255,59,92,0.1)" />
+                    <line x1="150" y1="105" x2="240" y2="105" stroke="#FF3B5C" stroke-width="1" />
+                    <line x1="195" y1="60" x2="195" y2="150" stroke="#FF3B5C" stroke-width="1" />
+                  </svg>
+                  <div id="lab-before-overlay-badge" class="absolute bottom-3 left-3 px-3 py-1 rounded bg-black/80 border border-crimson/50 font-mono text-[11px] text-rose-200">
+                    GPS: 37.774929° N, -122.419416° W
+                  </div>
+                </div>
+
+                <!-- Raw Metadata Key-Value Rows -->
+                <div id="lab-before-rows" class="space-y-2 font-mono text-xs">
+                  <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                    <span class="text-muted">GPS Coordinates</span>
+                    <span class="text-rose-300 font-semibold text-right">37.774929° N, -122.419416° W</span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                    <span class="text-muted">Device &amp; OS</span>
+                    <span class="text-rose-300 font-semibold text-right">Apple iPhone 15 Pro (iOS 17.2.1)</span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                    <span class="text-muted">Capture Timestamp</span>
+                    <span class="text-amber-300 font-semibold text-right">2026:10:14 14:32:18 PST</span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                    <span class="text-muted">Serial &amp; UserComment</span>
+                    <span class="text-rose-300 text-right">SN: F2L9X84Q91 · "John Doe Trip"</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-3 hairline-t flex items-center justify-between font-mono text-[11px] text-crimson">
+                <span>PRIVACY AUDIT: VULNERABLE</span>
+                <span id="lab-before-size">3.42 MB · RAW EXIF</span>
+              </div>
+            </div>
+
+            <!-- RIGHT: AFTER (SANITIZED OUTPUT) -->
+            <div class="lg:col-span-6 rounded-2xl bg-[#070B0F] border border-emerald-500/35 p-5 sm:p-6 flex flex-col justify-between space-y-5">
+              <div class="space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full font-mono text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/40">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    AFTER // RECONSTRUCTED &amp; SANITIZED
+                  </span>
+                  <span class="font-mono text-xs text-emerald-300 font-bold">IMG_001.jpg</span>
+                </div>
+
+                <!-- Reconstructed Viewport -->
+                <div class="relative h-52 rounded-xl overflow-hidden hairline-border bg-[#0A0D14] flex items-center justify-center">
+                  <img id="lab-after-img" alt="Sanitized Output Preview" class="hidden w-full h-full object-cover" />
+                  <svg id="lab-after-svg" viewBox="0 0 480 210" class="w-full h-full object-cover" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                      <linearGradient id="cleanSky" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#0C192C" />
+                        <stop offset="100%" stop-color="#1E3A5F" />
+                      </linearGradient>
+                    </defs>
+                    <rect width="480" height="210" fill="url(#cleanSky)" />
+                    <path d="M0 135 Q120 95 250 132 T480 120 V210 H0 Z" fill="#090D16" />
+                    <rect x="115" y="55" width="8" height="82" fill="#00E5FF" opacity="0.75" />
+                    <rect x="310" y="68" width="7" height="69" fill="#00E5FF" opacity="0.75" />
+                    <path d="M45 135 Q118 58 215 108 Q313 68 415 135" stroke="#00E5FF" stroke-width="2" fill="none" />
+                  </svg>
+                  <div class="absolute bottom-3 left-3 px-3 py-1 rounded bg-black/80 border border-emerald-500/50 font-mono text-[11px] text-emerald-300">
+                    GPS IFD: EXCLUDED · PIXELS REBUILT
+                  </div>
+                  <a
+                    id="btn-download-clean"
+                    href="#"
+                    download="IMG_001.jpg"
+                    class="hidden absolute top-3 right-3 px-3 py-1.5 rounded-lg bg-emerald-400 text-obsidian font-mono text-[11px] font-bold hover:bg-white transition-colors"
+                  >
+                    Download IMG_001.jpg
+                  </a>
+                </div>
+
+                <!-- Sanitized Key-Value Rows -->
+                <div class="space-y-2 font-mono text-xs">
+                  <div class="p-2.5 rounded-lg bg-emerald-500/[0.07] border border-emerald-500/25 flex justify-between gap-4">
+                    <span class="text-muted">GPS Coordinates</span>
+                    <span class="text-emerald-400 font-semibold text-right">NOT FOUND / EXCLUDED</span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-emerald-500/[0.07] border border-emerald-500/25 flex justify-between gap-4">
+                    <span class="text-muted">Controlled EXIF Profile</span>
+                    <span class="text-laser font-semibold text-right">Predefined iPhone 15 Pro Baseline</span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-emerald-500/[0.07] border border-emerald-500/25 flex justify-between gap-4">
+                    <span class="text-muted">Capture Timestamp</span>
+                    <span class="text-emerald-300 font-semibold text-right">Replaced / Standardized</span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-emerald-500/[0.07] border border-emerald-500/25 flex justify-between gap-4">
+                    <span class="text-muted">Serial &amp; UserComment</span>
+                    <span class="text-emerald-400 text-right">PURGED · 0 PERSONAL IDENTIFIERS</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-3 hairline-t flex items-center justify-between font-mono text-[11px] text-emerald-400">
+                <span>PRIVACY AUDIT: SANITIZED</span>
+                <span id="lab-after-status">NORMALIZED JPEG · CLEAN EXIF</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 4: 7-STEP PIPELINE & METADATA HANDLING MATRIX (STAGE 3)       -->
+    <!-- ===================================================================== -->
+    <section id="architecture" data-morph-stage="3" class="py-24 sm:py-32 hairline-b relative">
+      <div class="max-w-[1400px] mx-auto px-4 sm:px-8">
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+
+          <!-- Left 6 Columns: 7-Step Execution Pipeline -->
+          <div class="lg:col-span-6 space-y-8 reveal-up">
+            <div class="space-y-3">
+              <div class="font-mono text-xs uppercase tracking-[0.25em] text-laser">
+                03 // DETERMINISTIC EXECUTION FLOW
+              </div>
+              <h2 class="font-display font-extrabold text-3xl sm:text-5xl tracking-tight text-ivory">
+                7-Step Sanitization Pipeline
+              </h2>
+              <p class="text-sm sm:text-base text-muted">
+                Every image in the working directory undergoes complete pixel reconstruction and standardized JPEG normalization.
+              </p>
+            </div>
+
+            <ol class="divide-y divide-white/10 hairline-t hairline-b">
+              <li class="py-4 flex items-start gap-5">
+                <span class="font-mono text-xs font-bold text-laser pt-0.5">01</span>
+                <div>
+                  <h3 class="font-bold text-base text-ivory">Directory Scan</h3>
+                  <p class="text-xs sm:text-sm text-muted mt-0.5">Scans the script directory for <code class="text-ivory font-mono">JPEG/JPG</code>, <code class="text-ivory font-mono">PNG</code>, <code class="text-ivory font-mono">TIFF/TIF</code>, and <code class="text-ivory font-mono">WebP</code> files.</p>
+                </div>
+              </li>
+              <li class="py-4 flex items-start gap-5">
+                <span class="font-mono text-xs font-bold text-laser pt-0.5">02</span>
+                <div>
+                  <h3 class="font-bold text-base text-ivory">Image Decoding via Pillow</h3>
+                  <p class="text-xs sm:text-sm text-muted mt-0.5">Opens each detected image and converts color channels (e.g., RGBA to RGB) for clean JPEG export.</p>
+                </div>
+              </li>
+              <li class="py-4 flex items-start gap-5">
+                <span class="font-mono text-xs font-bold text-laser pt-0.5">03</span>
+                <div>
+                  <h3 class="font-bold text-base text-ivory">Metadata-Free Pixel Reconstruction</h3>
+                  <p class="text-xs sm:text-sm text-muted mt-0.5">Reconstructs the raw image matrix without copying legacy EXIF, GPS, XMP, or ancillary header segments.</p>
+                </div>
+              </li>
+              <li class="py-4 flex items-start gap-5">
+                <span class="font-mono text-xs font-bold text-laser pt-0.5">04</span>
+                <div>
+                  <h3 class="font-bold text-base text-ivory">Controlled EXIF Generation</h3>
+                  <p class="text-xs sm:text-sm text-muted mt-0.5">Constructs a predefined iPhone 15 Pro EXIF structure using <code class="text-laser font-mono">piexif</code> with GPS tags excluded.</p>
+                </div>
+              </li>
+              <li class="py-4 flex items-start gap-5">
+                <span class="font-mono text-xs font-bold text-laser pt-0.5">05</span>
+                <div>
+                  <h3 class="font-bold text-base text-ivory">JPEG Normalization</h3>
+                  <p class="text-xs sm:text-sm text-muted mt-0.5">Exports every reconstructed image as a standardized <code class="text-ivory font-mono">.jpg</code> file.</p>
+                </div>
+              </li>
+              <li class="py-4 flex items-start gap-5">
+                <span class="font-mono text-xs font-bold text-laser pt-0.5">06</span>
+                <div>
+                  <h3 class="font-bold text-base text-ivory">Sequential Renaming</h3>
+                  <p class="text-xs sm:text-sm text-muted mt-0.5">Eliminates revealing original filenames by assigning uniform <code class="text-emerald-400 font-mono">IMG_001.jpg</code> names.</p>
+                </div>
+              </li>
+              <li class="py-4 flex items-start gap-5">
+                <span class="font-mono text-xs font-bold text-laser pt-0.5">07</span>
+                <div>
+                  <h3 class="font-bold text-base text-ivory">Original File Cleanup</h3>
+                  <p class="text-xs sm:text-sm text-muted mt-0.5">Deletes the original un-sanitized file after verified output generation.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <!-- Right 6 Columns: Metadata Handling Table & Security Caveats -->
+          <div class="lg:col-span-6 space-y-8 reveal-up">
+            <div class="space-y-3">
+              <div class="font-mono text-xs uppercase tracking-[0.25em] text-emerald-400">
+                EXIF TAG DISPOSITION
+              </div>
+              <h2 class="font-display font-extrabold text-3xl sm:text-5xl tracking-tight text-ivory">
+                Metadata Handling Matrix
+              </h2>
+              <p class="text-sm sm:text-base text-muted">
+                How individual EXIF fields are stripped, replaced, or synthesized during execution.
+              </p>
+            </div>
+
+            <div class="studio-panel rounded-2xl overflow-hidden">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="hairline-b bg-white/[0.02] font-mono text-[11px] uppercase tracking-wider text-muted">
+                    <th class="py-3.5 px-5">Metadata Field</th>
+                    <th class="py-3.5 px-5 text-right">Handling Policy</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-white/10 text-sm">
+                  <tr>
+                    <td class="py-3.5 px-5 text-ivory">Original GPS Coordinates</td>
+                    <td class="py-3.5 px-5 text-right font-mono text-xs text-crimson font-semibold">REMOVED</td>
+                  </tr>
+                  <tr>
+                    <td class="py-3.5 px-5 text-ivory">Original Device Information</td>
+                    <td class="py-3.5 px-5 text-right font-mono text-xs text-crimson font-semibold">REMOVED</td>
+                  </tr>
+                  <tr>
+                    <td class="py-3.5 px-5 text-ivory">Original Capture Timestamp</td>
+                    <td class="py-3.5 px-5 text-right font-mono text-xs text-amber-400 font-semibold">REPLACED</td>
+                  </tr>
+                  <tr>
+                    <td class="py-3.5 px-5 text-ivory">Original Camera Settings</td>
+                    <td class="py-3.5 px-5 text-right font-mono text-xs text-amber-400 font-semibold">REPLACED</td>
+                  </tr>
+                  <tr>
+                    <td class="py-3.5 px-5 text-ivory">Camera Manufacturer &amp; Model</td>
+                    <td class="py-3.5 px-5 text-right font-mono text-xs text-laser font-semibold">GENERATED EXIF</td>
+                  </tr>
+                  <tr>
+                    <td class="py-3.5 px-5 text-ivory">Lens &amp; Exposure Information</td>
+                    <td class="py-3.5 px-5 text-right font-mono text-xs text-laser font-semibold">GENERATED EXIF</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Operational Security Notice -->
+            <div class="rounded-2xl bg-amber-500/[0.06] border border-amber-400/30 p-5 space-y-2">
+              <div class="font-mono text-xs font-bold text-amber-300 uppercase tracking-wider">
+                Operational Security &amp; Limitations
+              </div>
+              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Always maintain independent backups before running <code class="text-ivory font-mono">main.py</code>, as original files are removed after processing. Remember that metadata sanitization does not obscure visual identifiers inside the image itself (faces, landmarks, documents, reflections).
+              </p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 5: INTERACTIVE CLI QUICKSTART & SIMULATOR (STAGE 4)           -->
+    <!-- ===================================================================== -->
+    <section id="cli-quickstart" data-morph-stage="4" class="py-24 sm:py-32 hairline-b relative">
+      <div class="max-w-[1400px] mx-auto px-4 sm:px-8">
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div class="lg:col-span-5 space-y-5 reveal-up">
+            <div class="font-mono text-xs uppercase tracking-[0.25em] text-laser">
+              04 // ZERO-BLOAT CLI UTILITY
+            </div>
+            <h2 class="font-display font-extrabold text-3xl sm:text-5xl tracking-tight text-ivory">
+              Deploy in Three Commands
+            </h2>
+            <p class="text-sm sm:text-base text-muted leading-relaxed">
+              Built exclusively on <strong class="text-ivory">Python 3.10+</strong>, <code class="text-laser font-mono">Pillow</code>, and <code class="text-laser font-mono">piexif</code>. Place your photographs alongside <code class="text-ivory font-mono">main.py</code> and run the simulator to watch batch normalization in action.
+            </p>
+            <div class="pt-2 flex flex-wrap gap-3">
+              <button
+                id="btn-simulate-cli"
+                type="button"
+                class="magnetic-target inline-flex items-center gap-2.5 px-5 py-3.5 rounded-full bg-ivory text-obsidian hover:bg-laser font-mono text-xs font-bold uppercase tracking-wider transition-colors"
+              >
+                <span class="text-emerald-600">▶</span>
+                <span>Simulate Batch Run</span>
+              </button>
+
+              <button
+                type="button"
+                data-copy-cmd="git clone https://github.com/stantchev/exif-shield.git && cd exif-shield && pip install Pillow piexif && python main.py"
+                class="magnetic-target copy-trigger px-5 py-3.5 rounded-full studio-panel hover:border-laser font-mono text-xs text-ivory transition-colors"
+              >
+                Copy Full One-Liner
+              </button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 reveal-up">
+            <div class="studio-panel rounded-2xl overflow-hidden border-white/15">
+              <!-- Terminal Header -->
+              <div class="px-4 py-3 bg-black/60 hairline-b flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-crimson"></span>
+                  <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                  <span class="ml-2 font-mono text-xs text-muted">stantchev@workstation:~/exif-shield</span>
+                </div>
+                <span class="font-mono text-[11px] text-laser">PYTHON 3.10+</span>
+              </div>
+
+              <!-- Terminal Output Area -->
+              <div id="cli-terminal-body" class="p-5 sm:p-6 font-mono text-xs sm:text-sm space-y-2.5 text-slate-200 min-h-[270px]">
+                <div class="text-muted"># 1. Clone repository &amp; install dependencies</div>
+                <div><span class="text-laser">$</span> git clone https://github.com/stantchev/exif-shield.git &amp;&amp; cd exif-shield</div>
+                <div><span class="text-laser">$</span> pip install Pillow piexif</div>
+                <div class="text-muted pt-2"># 2. Execute EXIF Shield in folder containing images</div>
+                <div><span class="text-laser">$</span> python main.py</div>
+                <div id="cli-sim-output" class="pt-2 space-y-1.5 text-xs">
+                  <div class="text-slate-400">[READY] Detected 3 input images: <span class="text-rose-300">photo_2026.jpg</span>, <span class="text-rose-300">vacation.png</span>, <span class="text-rose-300">screenshot.webp</span></div>
+                  <div class="text-cyan-300">[CLICK "SIMULATE BATCH RUN" ABOVE TO WATCH LIVE EXECUTION]</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 6: EDITORIAL ACCORDION FAQS (STAGE 5: HERALDIC SHIELD)        -->
+    <!-- ===================================================================== -->
+    <section id="faqs" data-morph-stage="5" class="py-24 sm:py-32 hairline-b relative">
+      <div class="max-w-[1100px] mx-auto px-4 sm:px-8">
+
+        <div class="space-y-3 mb-14 reveal-up">
+          <div class="font-mono text-xs uppercase tracking-[0.25em] text-laser">
+            05 // TECHNICAL &amp; OPERATIONAL QUESTIONS
+          </div>
+          <h2 class="font-display font-extrabold text-3xl sm:text-5xl tracking-tight text-ivory">
+            Frequently Asked Questions
+          </h2>
+        </div>
+
+        <div class="divide-y divide-white/10 hairline-t hairline-b" id="faq-accordion">
+
+          <!-- FAQ 1 -->
+          <div class="accordion-item py-6" data-open="true">
+            <button type="button" class="accordion-trigger w-full flex items-center justify-between gap-6 text-left focus:outline-none">
+              <span class="font-display font-bold text-lg sm:text-xl text-ivory">
+                How does pixel reconstruction differ from simply deleting EXIF tags?
+              </span>
+              <span class="accordion-icon font-mono text-2xl text-muted transition-transform duration-300 shrink-0">+</span>
+            </button>
+            <div class="accordion-content">
+              <div class="accordion-inner">
+                <p class="pt-4 text-sm sm:text-base text-muted leading-relaxed">
+                  Naive metadata strippers only zero out standard EXIF pointers, often leaving behind proprietary camera MakerNotes, XMP packets, or uncropped preview thumbnails embedded in IFD1. <strong class="text-ivory">EXIF Shield</strong> decodes the raw visual pixels via <code class="text-laser font-mono">Pillow</code> and generates a brand-new image matrix from scratch before attaching a clean, controlled EXIF header.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- FAQ 2 -->
+          <div class="accordion-item py-6" data-open="false">
+            <button type="button" class="accordion-trigger w-full flex items-center justify-between gap-6 text-left focus:outline-none">
+              <span class="font-display font-bold text-lg sm:text-xl text-ivory">
+                Why does EXIF Shield inject an iPhone 15 Pro profile instead of leaving EXIF empty?
+              </span>
+              <span class="accordion-icon font-mono text-2xl text-muted transition-transform duration-300 shrink-0">+</span>
+            </button>
+            <div class="accordion-content">
+              <div class="accordion-inner">
+                <p class="pt-4 text-sm sm:text-base text-muted leading-relaxed">
+                  Files with zero metadata headers can sometimes look overtly scrubbed or trigger automated filters on certain platforms. By writing a uniform, predefined <code class="text-laser font-mono">piexif</code> camera profile, your photos carry standard optical baseline tags while completely masking your real device, serial number, timestamp, and GPS coordinates.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- FAQ 3 -->
+          <div class="accordion-item py-6" data-open="false">
+            <button type="button" class="accordion-trigger w-full flex items-center justify-between gap-6 text-left focus:outline-none">
+              <span class="font-display font-bold text-lg sm:text-xl text-ivory">
+                Does EXIF Shield remove GPS coordinates and hidden location tags?
+              </span>
+              <span class="accordion-icon font-mono text-2xl text-muted transition-transform duration-300 shrink-0">+</span>
+            </button>
+            <div class="accordion-content">
+              <div class="accordion-inner">
+                <p class="pt-4 text-sm sm:text-base text-muted leading-relaxed">
+                  Yes. Because the image is reconstructed from raw pixels and the new EXIF structure omits the entire <code class="text-laser font-mono">GPSInfo</code> IFD block, no latitude, longitude, altitude, or directional bearings are written to the output JPEG.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- FAQ 4 -->
+          <div class="accordion-item py-6" data-open="false">
+            <button type="button" class="accordion-trigger w-full flex items-center justify-between gap-6 text-left focus:outline-none">
+              <span class="font-display font-bold text-lg sm:text-xl text-ivory">
+                What happens to my original files after running the script?
+              </span>
+              <span class="accordion-icon font-mono text-2xl text-muted transition-transform duration-300 shrink-0">+</span>
+            </button>
+            <div class="accordion-content">
+              <div class="accordion-inner">
+                <p class="pt-4 text-sm sm:text-base text-muted leading-relaxed">
+                  Once each image is reconstructed, exported as <code class="text-emerald-400 font-mono">IMG_001.jpg</code> (sequentially), and verified, <strong class="text-ivory">EXIF Shield</strong> deletes the original file in that directory so un-sanitized copies aren't accidentally uploaded. Always keep independent backups of your originals before execution.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- FAQ 5 -->
+          <div class="accordion-item py-6" data-open="false">
+            <button type="button" class="accordion-trigger w-full flex items-center justify-between gap-6 text-left focus:outline-none">
+              <span class="font-display font-bold text-lg sm:text-xl text-ivory">
+                Does removing metadata protect against all forms of OSINT identification?
+              </span>
+              <span class="accordion-icon font-mono text-2xl text-muted transition-transform duration-300 shrink-0">+</span>
+            </button>
+            <div class="accordion-content">
+              <div class="accordion-inner">
+                <p class="pt-4 text-sm sm:text-base text-muted leading-relaxed">
+                  No. Metadata sanitization eliminates invisible digital leaks, but the visual content of the photograph itself—such as street signs, landmarks, reflections in glass, documents, or faces—can still reveal identifying details. Always review your visuals before publishing.
+                </p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- EDITORIAL FOOTER (STAGE 5: HERALDIC SHIELD)                           -->
+  <!-- ===================================================================== -->
+  <footer data-morph-stage="5" class="relative z-10 py-16 sm:py-24 bg-[#040507]">
+    <div class="max-w-[1400px] mx-auto px-4 sm:px-8 space-y-12">
+
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-8 pb-12 hairline-b">
+        <div class="space-y-3">
+          <div class="font-mono text-xs uppercase tracking-[0.25em] text-laser">
+            OPEN SOURCE // MIT LICENSE
+          </div>
+          <div class="font-display font-extrabold text-4xl sm:text-6xl lg:text-7xl tracking-tight text-ivory">
+            EXIF SHIELD
+          </div>
+          <p class="text-base sm:text-lg text-muted">
+            Privacy starts with what you share.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4">
+          <a
+            href="https://github.com/stantchev/exif-shield"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="magnetic-target px-6 py-3.5 rounded-full studio-panel hover:border-laser font-mono text-xs font-bold uppercase tracking-wider text-ivory transition-colors"
+          >
+            github.com/stantchev/exif-shield ↗
+          </a>
+          <a
+            href="#hero"
+            class="magnetic-target px-5 py-3.5 rounded-full bg-ivory text-obsidian hover:bg-laser font-mono text-xs font-bold uppercase tracking-wider transition-colors"
+          >
+            Back to Top ↑
+          </a>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 font-mono text-xs text-muted">
+        <div>
+          Provided "AS IS", without warranty of any kind, for educational and legitimate privacy-protection purposes.
+        </div>
+        <div>
+          BUILT WITH PYTHON 3.10+ · PILLOW · PIEXIF
+        </div>
+      </div>
+
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- INTERACTIVE ENGINE: 4K 3D MORPH NEURAL CANVAS, EXIF PARSER & UI       -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ---------------------------------------------------------------------
+       * 1. 4K RETINA-SCALED 3D NEURAL NETWORK & 6-STAGE THEMATIC MORPH ENGINE
+       *    Morphs seamlessly across 6 distinct, unmistakable 3D silhouettes:
+       *    - Stage 0 (Hero):         Camera Aperture Iris (multi-blade lens ring)
+       *    - Stage 1 (Leak Vectors): Geolocation GPS Pin + Concentric Radar Pulse
+       *    - Stage 2 (X-Ray Lab):    Dual-Layer Pixel Reconstruction Laser Grid
+       *    - Stage 3 (Pipeline):     7-Step Sequential Helical Conduit
+       *    - Stage 4 (CLI):          Hexagonal Cryptographic Cube / Terminal Matrix
+       *    - Stage 5 (FAQs/Footer):  Heraldic EXIF Shield Crest Emblem
+       * --------------------------------------------------------------------- */
+      const canvas = document.getElementById('neural-morph-canvas');
+      const ctx = canvas.getContext('2d');
+      const navTopologyLabel = document.getElementById('nav-topology-label');
+      const navStatusDot = document.getElementById('nav-status-dot');
+      const hudShapeName = document.getElementById('hud-shape-name');
+      const hudShapeDesc = document.getElementById('hud-shape-desc');
+      const hudDot = document.getElementById('hud-dot');
+      const scrollProgressBar = document.getElementById('scroll-progress-bar');
+
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      const NODE_COUNT = 168;
+      const nodes = [];
+      const pulses = [];
+
+      let targetMorph = 0; // 0..5
+      let currentMorph = 0;
+      let scrollY = window.scrollY;
+      let scrollVelocity = 0;
+
+      const stageThemes = [
+        {
+          short: 'CAMERA_IRIS',
+          hud: '01 // CAMERA_APERTURE_IRIS',
+          desc: 'OPTICAL CAPTURE',
+          primary: [0, 229, 255],    // Laser Cyan
+          accent: [244, 243, 239],   // Ivory
+          dotClass: 'bg-laser',
+          textClass: 'text-laser'
+        },
+        {
+          short: 'GPS_RADAR_PIN',
+          hud: '02 // GEOLOCATION_GPS_PIN',
+          desc: 'LOCATION & OSINT LEAK',
+          primary: [255, 59, 92],    // Forensic Crimson
+          accent: [251, 191, 36],    // Warning Amber
+          dotClass: 'bg-crimson',
+          textClass: 'text-crimson'
+        },
+        {
+          short: 'PIXEL_LASER_GRID',
+          hud: '03 // PIXEL_SCAN_MATRIX',
+          desc: 'EXIF STRIPPING & REBUILD',
+          primary: [0, 229, 255],    // Laser Cyan
+          accent: [16, 185, 129],    // Emerald Clean
+          dotClass: 'bg-laser',
+          textClass: 'text-laser'
+        },
+        {
+          short: 'HELIX_CONDUIT',
+          hud: '04 // 7_STEP_HELIX_PIPELINE',
+          desc: 'PILLOW + PIEXIF FLOW',
+          primary: [16, 185, 129],   // Emerald
+          accent: [0, 229, 255],     // Cyan
+          dotClass: 'bg-emerald-400',
+          textClass: 'text-emerald-400'
+        },
+        {
+          short: 'CRYPTO_TERMINAL_CUBE',
+          hud: '05 // CRYPTO_BATCH_CUBE',
+          desc: 'IMG_001.JPG NORMALIZATION',
+          primary: [56, 189, 248],   // Sky Cyan
+          accent: [16, 185, 129],    // Emerald
+          dotClass: 'bg-sky-400',
+          textClass: 'text-sky-400'
+        },
+        {
+          short: 'HERALDIC_SHIELD',
+          hud: '06 // HERALDIC_EXIF_SHIELD',
+          desc: 'PRIVACY PROTECTED',
+          primary: [0, 229, 255],    // Laser Cyan
+          accent: [16, 185, 129],    // Emerald
+          dotClass: 'bg-emerald-400',
+          textClass: 'text-emerald-400'
+        }
+      ];
+
+      const pointer = {
+        x: 0,
+        y: 0,
+        nx: 0,
+        ny: 0,
+        active: false
+      };
+
+      function resize4KCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // Generate deterministic 3D coordinates for all 6 thematic formations
+      function buildMorphTargets() {
+        nodes.length = 0;
+
+        for (let i = 0; i < NODE_COUNT; i++) {
+          const u = i / NODE_COUNT;
+          const targets = [];
+
+          // -----------------------------------------------------------------
+          // STAGE 0: CAMERA APERTURE IRIS (Hero)
+          // Concentric outer lens barrels + 7 mechanical diaphragm iris blades
+          // -----------------------------------------------------------------
+          let s0;
+          if (i < 56) {
+            // Outer lens barrel ring (front & back depth)
+            const a = (i / 56) * Math.PI * 2;
+            const zLayer = (i % 2 === 0 ? -1 : 1) * 28;
+            s0 = { x: Math.cos(a) * 235, y: Math.sin(a) * 235, z: zLayer };
+          } else if (i < 98) {
+            // Mid optical housing ring
+            const a = ((i - 56) / 42) * Math.PI * 2;
+            s0 = { x: Math.cos(a) * 168, y: Math.sin(a) * 168, z: 0 };
+          } else {
+            // 7 angled aperture shutter blades framing central pupil
+            const bladeIdx = (i - 98) % 7;
+            const stepInBlade = Math.floor((i - 98) / 7) / 10; // 0..1
+            const baseAngle = (bladeIdx / 7) * Math.PI * 2;
+            const innerR = 68;
+            const outerR = 158;
+            const r = innerR + stepInBlade * (outerR - innerR);
+            const twist = baseAngle + stepInBlade * 0.62;
+            s0 = {
+              x: Math.cos(twist) * r,
+              y: Math.sin(twist) * r,
+              z: (stepInBlade - 0.5) * 18
+            };
+          }
+          targets.push(s0);
+
+          // -----------------------------------------------------------------
+          // STAGE 1: GEOLOCATION GPS PIN & RADAR PULSE (Leak Vectors)
+          // Iconic 3D teardrop map-pin hovering above concentric ground radar
+          // -----------------------------------------------------------------
+          let s1;
+          if (i < 96) {
+            // 3D Teardrop GPS Pin silhouette
+            const ringSteps = 12;
+            const latIdx = i % ringSteps; // 0 (bottom tip) to 11 (top crown)
+            const lonIdx = Math.floor(i / ringSteps); // 0..7 around pin axis
+            const v = latIdx / (ringSteps - 1); // 0 = sharp tip at bottom, 1 = rounded crown
+            const theta = (lonIdx / 8) * Math.PI * 2;
+            // Teardrop profile radius: tapers sharply to point at bottom, bulges at upper head
+            const pinProfileR = v < 0.55
+              ? (v / 0.55) * 95
+              : Math.sin(((v - 0.55) / 0.45) * (Math.PI * 0.5) + Math.PI * 0.5) * 95;
+            const py = 125 - v * 285; // Bottom tip at y = +125, top crown at y = -160
+            // Carve out iconic central hollow lens hole in the upper pin head
+            const isHollowHole = v > 0.58 && v < 0.82 && (lonIdx === 0 || lonIdx === 4);
+            const finalR = isHollowHole ? pinProfileR * 0.42 : pinProfileR;
+            s1 = {
+              x: Math.cos(theta) * finalR,
+              y: py,
+              z: Math.sin(theta) * finalR * 0.65
+            };
+          } else {
+            // Two concentric horizontal radar target rings beneath the pin tip
+            const radarIdx = i - 96;
+            const isOuterRadar = radarIdx >= 36;
+            const seg = (radarIdx % 36) / 36;
+            const a = seg * Math.PI * 2;
+            const radarR = isOuterRadar ? 225 : 135;
+            s1 = {
+              x: Math.cos(a) * radarR,
+              y: 155,
+              z: Math.sin(a) * radarR
+            };
+          }
+          targets.push(s1);
+
+          // -----------------------------------------------------------------
+          // STAGE 2: PIXEL-RECONSTRUCTION DUAL SCANNING GRID (Live X-Ray Lab)
+          // Two parallel 3D optical sensor planes separated in Z/Y space
+          // -----------------------------------------------------------------
+          const cols = 12;
+          const rows = 7;
+          const layer = i < 84 ? 0 : 1; // Layer 0 = dirty EXIF plane, Layer 1 = clean pixel plane
+          const idxInLayer = i % 84;
+          const gx = (idxInLayer % cols) - (cols - 1) / 2;
+          const gy = Math.floor(idxInLayer / cols) - (rows - 1) / 2;
+          const s2 = {
+            x: gx * 42,
+            y: gy * 42 + (layer === 0 ? -18 : 18),
+            z: layer === 0 ? -75 : 75
+          };
+          targets.push(s2);
+
+          // -----------------------------------------------------------------
+          // STAGE 3: 7-STEP SEQUENTIAL HELICAL CONDUIT (Pipeline)
+          // Flowing double-helix tunnel representing step 01 -> 07 processing
+          // -----------------------------------------------------------------
+          const strand = i % 2; // 0 or 1
+          const stepPos = Math.floor(i / 2) / (NODE_COUNT / 2); // 0..1 along conduit
+          const helixAngle = stepPos * Math.PI * 5 + strand * Math.PI;
+          const conduitRadius = 115 + Math.sin(stepPos * Math.PI) * 35;
+          const s3 = {
+            x: (stepPos - 0.5) * 480,
+            y: Math.cos(helixAngle) * conduitRadius,
+            z: Math.sin(helixAngle) * conduitRadius
+          };
+          targets.push(s3);
+
+          // -----------------------------------------------------------------
+          // STAGE 4: HEXAGONAL CRYPTOGRAPHIC CUBE / TERMINAL MATRIX (CLI)
+          // Crisp 3D cube wireframe edges + internal core bus
+          // -----------------------------------------------------------------
+          let s4;
+          const cubeHalf = 155;
+          if (i < 144) {
+            // 12 edges of a cube, 12 nodes along each edge
+            const edgeIdx = Math.floor(i / 12);
+            const tEdge = ((i % 12) / 11) * 2 - 1; // -1..1
+            const edgeDefs = [
+              [tEdge, -1, -1], [tEdge, 1, -1], [tEdge, -1, 1], [tEdge, 1, 1],
+              [-1, tEdge, -1], [1, tEdge, -1], [-1, tEdge, 1], [1, tEdge, 1],
+              [-1, -1, tEdge], [1, -1, tEdge], [-1, 1, tEdge], [1, 1, tEdge]
+            ];
+            const [ex, ey, ez] = edgeDefs[edgeIdx];
+            s4 = { x: ex * cubeHalf, y: ey * cubeHalf, z: ez * cubeHalf };
+          } else {
+            // Inner cryptographic core octahedron (24 nodes)
+            const coreIdx = i - 144;
+            const ca = (coreIdx / 24) * Math.PI * 2;
+            const cz = ((coreIdx % 3) - 1) * 55;
+            s4 = { x: Math.cos(ca) * 65, y: Math.sin(ca) * 65, z: cz };
+          }
+          targets.push(s4);
+
+          // -----------------------------------------------------------------
+          // STAGE 5: HERALDIC EXIF SHIELD CREST (FAQs & Footer)
+          // Symmetrical pointed shield perimeter + inner protective aperture ring
+          // -----------------------------------------------------------------
+          let s5;
+          if (i < 112) {
+            // Symmetrical Heraldic Shield Outline (front & back 3D depth)
+            const perimIdx = i % 56;
+            const depthSign = i < 56 ? -1 : 1;
+            const p = perimIdx / 56;
+            let sx = 0;
+            let sy = 0;
+
+            if (p < 0.25) {
+              // Top crest arch: left (-155, -175) -> center peak (0, -210) -> right (155, -175)
+              const k = p / 0.25;
+              sx = lerp(-155, 155, k);
+              sy = -175 - Math.sin(k * Math.PI) * 36;
+            } else if (p < 0.45) {
+              // Right upper vertical wall: (155, -175) -> (155, -20)
+              const k = (p - 0.25) / 0.20;
+              sx = 155;
+              sy = lerp(-175, -20, k);
+            } else if (p < 0.70) {
+              // Right sweeping curve down to bottom shield point: (155, -20) -> (0, 215)
+              const k = (p - 0.45) / 0.25;
+              sx = Math.cos(k * Math.PI * 0.5) * 155;
+              sy = -20 + Math.pow(k, 1.15) * 235;
+            } else if (p < 0.95) {
+              // Left sweeping curve up from bottom point: (0, 215) -> (-155, -20)
+              const k = (p - 0.70) / 0.25;
+              sx = -Math.sin(k * Math.PI * 0.5) * 155;
+              sy = 215 - Math.pow(1 - k, 1.15) * 235;
+            } else {
+              // Left upper vertical wall: (-155, -20) -> (-155, -175)
+              const k = (p - 0.95) / 0.05;
+              sx = -155;
+              sy = lerp(-20, -175, k);
+            }
+            s5 = { x: sx, y: sy, z: depthSign * 24 };
+          } else {
+            // Inner Shield Protective Core Ring (56 nodes)
+            const coreU = (i - 112) / 56;
+            const ca = coreU * Math.PI * 2;
+            const rCore = i % 2 === 0 ? 78 : 42;
+            s5 = {
+              x: Math.cos(ca) * rCore,
+              y: Math.sin(ca) * rCore - 12,
+              z: (i % 2 === 0 ? 12 : -12)
+            };
+          }
+          targets.push(s5);
+
+          nodes.push({
+            targets,
+            sx: 0,
+            sy: 0,
+            z: 0,
+            scale: 1,
+            isAccent: i % 6 === 0,
+            phase: u * Math.PI * 2
+          });
+        }
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function spawnSynapticPulse() {
+        if (pulses.length > 22) return;
+        const a = Math.floor(Math.random() * NODE_COUNT);
+        const b = (a + 1 + Math.floor(Math.random() * 5)) % NODE_COUNT;
+        const activeTheme = stageThemes[Math.round(currentMorph)] || stageThemes[0];
+        const [r, g, bl] = activeTheme.primary;
+        pulses.push({
+          from: a,
+          to: b,
+          progress: 0,
+          speed: 0.018 + Math.random() * 0.022,
+          color: `rgb(${r}, ${g}, ${bl})`
+        });
+      }
+
+      let rotY = 0;
+      let rotX = 0.16;
+
+      function render3DNeuralMorph(time) {
+        ctx.clearRect(0, 0, width, height);
+
+        // Spring-damped interpolation toward active section morph index (0..5)
+        currentMorph += (targetMorph - currentMorph) * 0.065;
+        scrollVelocity *= 0.9;
+
+        const baseIdx = Math.max(0, Math.min(4, Math.floor(currentMorph)));
+        const nextIdx = Math.min(5, baseIdx + 1);
+        const frac = Math.max(0, Math.min(1, currentMorph - baseIdx));
+        // Smoothstep easing between shapes
+        const easedFrac = frac * frac * (3 - 2 * frac);
+
+        // Interpolate active color palette between stages
+        const themeA = stageThemes[baseIdx];
+        const themeB = stageThemes[nextIdx];
+        const priR = Math.round(lerp(themeA.primary[0], themeB.primary[0], easedFrac));
+        const priG = Math.round(lerp(themeA.primary[1], themeB.primary[1], easedFrac));
+        const priB = Math.round(lerp(themeA.primary[2], themeB.primary[2], easedFrac));
+
+        const accR = Math.round(lerp(themeA.accent[0], themeB.accent[0], easedFrac));
+        const accG = Math.round(lerp(themeA.accent[1], themeB.accent[1], easedFrac));
+        const accB = Math.round(lerp(themeA.accent[2], themeB.accent[2], easedFrac));
+
+        // Thematic rotation behavior per stage:
+        // Shield (stage 5) gently oscillates forward-facing so crest remains unmistakable;
+        // Other formations rotate smoothly in 3D space.
+        const shieldWeight = Math.max(0, currentMorph - 4);
+        const autoSpinSpeed = lerp(0.0028, 0.0005, shieldWeight);
+        rotY += autoSpinSpeed + Math.abs(scrollVelocity) * 0.00014;
+        const effectiveRotY = shieldWeight > 0.2
+          ? lerp(rotY, Math.sin(time * 0.001) * 0.38, shieldWeight)
+          : rotY;
+
+        const targetTiltX = lerp(0.18, 0.04, shieldWeight) + pointer.ny * 0.32;
+        rotX += (targetTiltX - rotX) * 0.055;
+
+        const cosY = Math.cos(effectiveRotY + pointer.nx * 0.42);
+        const sinY = Math.sin(effectiveRotY + pointer.nx * 0.42);
+        const cosX = Math.cos(rotX);
+        const sinX = Math.sin(rotX);
+
+        const centerX = width >= 1024 ? width * 0.68 : width * 0.5;
+        const centerY = height * 0.52;
+        const fov = 720;
+
+        // Laser wave Y-coordinate for Stage 2 (X-Ray Lab scanning plane)
+        const scanWaveY = Math.sin(time * 0.0026) * 140;
+
+        for (let i = 0; i < NODE_COUNT; i++) {
+          const n = nodes[i];
+          const pA = n.targets[baseIdx];
+          const pB = n.targets[nextIdx];
+
+          let tx = lerp(pA.x, pB.x, easedFrac);
+          let ty = lerp(pA.y, pB.y, easedFrac);
+          let tz = lerp(pA.z, pB.z, easedFrac);
+
+          // Stage-specific micro-animation
+          if (Math.abs(currentMorph - 0) < 0.5) {
+            // Subtle aperture breathing
+            const breathe = 1 + Math.sin(time * 0.002) * 0.035;
+            tx *= breathe;
+            ty *= breathe;
+          } else if (Math.abs(currentMorph - 1) < 0.5 && i >= 96) {
+            // Expanding radar pulse on the horizontal ground rings beneath GPS pin
+            const radarExpand = 1 + ((time * 0.0005 + (i >= 132 ? 0.5 : 0)) % 1) * 0.22;
+            tx *= radarExpand;
+            tz *= radarExpand;
+          } else if (Math.abs(currentMorph - 2) < 0.5) {
+            // Laser scan wave ripple across the dual-layer pixel matrix
+            const distToLaser = Math.abs(ty - scanWaveY);
+            if (distToLaser < 35) {
+              tz += (1 - distToLaser / 35) * 22;
+            }
+          }
+
+          // 3D Rotation
+          const x1 = tx * cosY - tz * sinY;
+          const z1 = tz * cosY + tx * sinY;
+          const y2 = ty * cosX - z1 * sinX;
+          const z2 = z1 * cosX + ty * sinX;
+
+          const perspective = fov / (fov + z2 + 300);
+          let sx = centerX + x1 * perspective;
+          let sy = centerY + y2 * perspective;
+
+          // Pointer magnetic repulsion
+          if (pointer.active) {
+            const dx = sx - pointer.x;
+            const dy = sy - pointer.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 145 && dist > 0) {
+              const push = ((145 - dist) / 145) * 18;
+              sx += (dx / dist) * push;
+              sy += (dy / dist) * push;
+            }
+          }
+
+          n.sx = sx;
+          n.sy = sy;
+          n.z = z2;
+          n.scale = perspective;
+          n.isLaserLit = Math.abs(currentMorph - 2) < 0.5 && Math.abs(ty - scanWaveY) < 28;
+        }
+
+        // Draw Neural Edges
+        const maxEdgeDist = width < 768 ? 82 : 104;
+        ctx.lineWidth = 0.8;
+
+        for (let i = 0; i < NODE_COUNT; i++) {
+          const a = nodes[i];
+          for (let j = i + 1; j < NODE_COUNT; j++) {
+            const b = nodes[j];
+            const dist = Math.hypot(a.sx - b.sx, a.sy - b.sy);
+
+            if (dist < maxEdgeDist) {
+              const depthFade = Math.max(0.18, Math.min(1, (a.scale + b.scale) * 0.55));
+              const alpha = (1 - dist / maxEdgeDist) * 0.25 * depthFade;
+              ctx.strokeStyle = `rgba(${priR}, ${priG}, ${priB}, ${alpha.toFixed(3)})`;
+              ctx.beginPath();
+              ctx.moveTo(a.sx, a.sy);
+              ctx.lineTo(b.sx, b.sy);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Draw Synaptic Pulses
+        if (Math.random() < 0.16) spawnSynapticPulse();
+        for (let p = pulses.length - 1; p >= 0; p--) {
+          const pulse = pulses[p];
+          pulse.progress += pulse.speed;
+          if (pulse.progress >= 1) {
+            pulses.splice(p, 1);
+            continue;
+          }
+          const nA = nodes[pulse.from];
+          const nB = nodes[pulse.to];
+          const px = lerp(nA.sx, nB.sx, pulse.progress);
+          const py = lerp(nA.sy, nB.sy, pulse.progress);
+
+          ctx.beginPath();
+          ctx.arc(px, py, 2.3 * nA.scale, 0, Math.PI * 2);
+          ctx.fillStyle = pulse.color;
+          ctx.fill();
+        }
+
+        // Draw 3D Nodes
+        for (let i = 0; i < NODE_COUNT; i++) {
+          const n = nodes[i];
+          const baseRadius = n.isLaserLit ? 3.2 : n.isAccent ? 2.7 : 1.75;
+          const radius = Math.max(1, baseRadius * n.scale);
+          const alpha = Math.max(0.2, Math.min(0.96, n.scale * 0.88));
+
+          ctx.beginPath();
+          ctx.arc(n.sx, n.sy, radius, 0, Math.PI * 2);
+
+          if (n.isLaserLit) {
+            ctx.fillStyle = `rgba(16, 185, 129, ${alpha.toFixed(2)})`;
+          } else if (n.isAccent) {
+            ctx.fillStyle = `rgba(${priR}, ${priG}, ${priB}, ${alpha.toFixed(2)})`;
+          } else {
+            ctx.fillStyle = `rgba(${accR}, ${accG}, ${accB}, ${(alpha * 0.72).toFixed(2)})`;
+          }
+          ctx.fill();
+        }
+
+        requestAnimationFrame(render3DNeuralMorph);
+      }
+
+      /* ---------------------------------------------------------------------
+       * 2. SCROLL OBSERVER FOR MORPH STAGES, HUD TELEMETRY & REVEAL ANIMATIONS
+       * --------------------------------------------------------------------- */
+      const sections = document.querySelectorAll('[data-morph-stage]');
+      let lastAppliedStage = -1;
+
+      function updateStageHud(stage) {
+        if (stage === lastAppliedStage) return;
+        lastAppliedStage = stage;
+        const theme = stageThemes[stage] || stageThemes[0];
+
+        if (navTopologyLabel) {
+          navTopologyLabel.textContent = theme.short;
+          navTopologyLabel.className = `${theme.textClass} font-semibold`;
+        }
+        if (navStatusDot) {
+          navStatusDot.className = `w-1.5 h-1.5 rounded-full ${theme.dotClass}`;
+        }
+        if (hudShapeName) {
+          hudShapeName.textContent = theme.hud;
+        }
+        if (hudShapeDesc) {
+          hudShapeDesc.textContent = theme.desc;
+          hudShapeDesc.className = theme.textClass;
+        }
+        if (hudDot) {
+          hudDot.className = `w-2 h-2 rounded-full ${theme.dotClass} animate-pulse`;
+        }
+      }
+
+      function handleScroll() {
+        const currentY = window.scrollY;
+        scrollVelocity = currentY - scrollY;
+        scrollY = currentY;
+
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = maxScroll > 0 ? (currentY / maxScroll) * 100 : 0;
+        scrollProgressBar.style.width = `${pct.toFixed(2)}%`;
+
+        const midViewport = currentY + window.innerHeight * 0.45;
+        sections.forEach((sec) => {
+          const top = sec.offsetTop;
+          const bottom = top + sec.offsetHeight;
+          if (midViewport >= top && midViewport < bottom) {
+            const stage = Number(sec.dataset.morphStage || 0);
+            targetMorph = stage;
+            updateStageHud(stage);
+          }
+        });
+      }
+
+      window.addEventListener('scroll', handleScroll, { passive: true });
+
+      // Staggered intersection observer for editorial reveal elements
+      const revealObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+            }
+          });
+        },
+        { threshold: 0.12 }
+      );
+      document.querySelectorAll('.reveal-up').forEach((el) => revealObserver.observe(el));
+
+      /* ---------------------------------------------------------------------
+       * 3. CUSTOM MAGNETIC CURSOR FOLLOWER
+       * --------------------------------------------------------------------- */
+      const cursorFollower = document.getElementById('cursor-follower');
+      let cursorX = -100;
+      let cursorY = -100;
+
+      window.addEventListener('mousemove', (e) => {
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        pointer.nx = (e.clientX / width - 0.5) * 2;
+        pointer.ny = (e.clientY / height - 0.5) * 2;
+        pointer.active = true;
+
+        if (cursorFollower) {
+          cursorX = e.clientX;
+          cursorY = e.clientY;
+          const size = cursorFollower.classList.contains('is-hovering') ? 26 : 14;
+          cursorFollower.style.transform = `translate3d(${cursorX - size}px, ${cursorY - size}px, 0)`;
+        }
+      });
+
+      window.addEventListener('mouseleave', () => {
+        pointer.active = false;
+      });
+
+      document.querySelectorAll('.magnetic-target, button, a').forEach((el) => {
+        el.addEventListener('mouseenter', () => cursorFollower && cursorFollower.classList.add('is-hovering'));
+        el.addEventListener('mouseleave', () => cursorFollower && cursorFollower.classList.remove('is-hovering'));
+      });
+
+      /* ---------------------------------------------------------------------
+       * 4. INTERACTIVE "WHAT DATA CAN YOU LEAK?" DOSSIER SWITCHER
+       * --------------------------------------------------------------------- */
+      const vectorDossiers = {
+        gps: {
+          badge: 'THREAT DOSSIER // 01',
+          tag: 'EXIF.GPSInfo',
+          title: 'Exact GPS Coordinates & Altitude',
+          scenario: 'OSINT Scenario: Posting a single photo taken from a bedroom window or driveway lets anyone extract exact decimal coordinates and map your residence on satellite imagery.',
+          raw: 'GPSLatitudeRef : N\nGPSLatitude    : 37° 46\' 29.74" (37.774929)\nGPSLongitudeRef: W\nGPSLongitude   : 122° 25\' 9.89" (-122.419416)\nGPSAltitude    : 124.4 m Above Sea Level',
+          clean: 'GPSInfo IFD    : [EXCLUDED — NOT WRITTEN]\nPixel Matrix   : Reconstructed via Pillow\nExposure Risk  : 0.00% Location Leakage'
+        },
+        timestamp: {
+          badge: 'THREAT DOSSIER // 02',
+          tag: 'EXIF.DateTimeOriginal',
+          title: 'Capture Timestamps & Daily Routine',
+          scenario: 'OSINT Scenario: Sub-second timestamps and timezone offsets across multiple shared photos allow adversaries to profile your daily commute, sleep schedule, and travel windows.',
+          raw: 'DateTimeOriginal : 2026:10:14 14:32:18\nSubSecTimeOrig   : 842\nOffsetTimeOrig   : -08:00 (PST)',
+          clean: 'DateTimeOriginal : [REPLACED WITH BASELINE]\nSubSecTimeOrig   : [STRIPPED]\nOffsetTimeOrig   : [STRIPPED]'
+        },
+        device: {
+          badge: 'THREAT DOSSIER // 03',
+          tag: 'EXIF.BodySerialNumber',
+          title: 'Device Fingerprint & Serial Numbers',
+          scenario: 'OSINT Scenario: Unique camera body serial numbers and smartphone OS build strings link anonymous social accounts back to your physical hardware.',
+          raw: 'Make             : Apple\nModel            : iPhone 15 Pro\nBodySerialNumber : F2L9X84Q91\nSoftware         : 17.2.1',
+          clean: 'Make / Model     : Predefined Profile Baseline\nBodySerialNumber : [PURGED]\nOS Build String  : [PURGED]'
+        },
+        optics: {
+          badge: 'THREAT DOSSIER // 04',
+          tag: 'EXIF.LensSerialNumber',
+          title: 'Lens & Exposure Telemetry',
+          scenario: 'OSINT Scenario: Focal length, aperture, and ISO values reveal shooting distance, indoor vs. outdoor lighting, and specific lens hardware serials.',
+          raw: 'FocalLength      : 24.0 mm (35mm eq: 24mm)\nFNumber          : f/1.78\nISOSpeedRatings  : 64\nLensSerialNumber : LNS-9948210A',
+          clean: 'LensSerialNumber : [PURGED]\nOptics Profile   : Standardized Generic Values\nHardware Link    : Severed'
+        },
+        software: {
+          badge: 'THREAT DOSSIER // 05',
+          tag: 'EXIF.UserComment / XMP',
+          title: 'Software History & Owner Comments',
+          scenario: 'OSINT Scenario: Desktop editors and mobile apps frequently embed your operating system username, copyright name, or file path history in XMP/UserComment tags.',
+          raw: 'Artist           : John Doe\nUserComment      : John Doe - SF Road Trip\nHostComputer     : Johns-MacBook-Pro.local',
+          clean: 'Artist / Author  : [REMOVED]\nUserComment      : [REMOVED]\nXMP Packet       : Discarded on Reconstruction'
+        },
+        thumbnail: {
+          badge: 'THREAT DOSSIER // 06',
+          tag: 'EXIF.IFD1.Thumbnail',
+          title: 'Uncropped Embedded Thumbnails',
+          scenario: 'OSINT Scenario: Cropping out sensitive background details in basic editors often updates the main image while leaving the original uncropped preview inside IFD1.',
+          raw: 'IFD1 Compression : JPEG (old-style)\nThumbnailOffset  : 4096 bytes\nThumbnailContent : [UN-CROPPED ORIGINAL SCENE]',
+          clean: 'IFD1 Thumbnail   : [COMPLETELY WIPED]\nOutput Structure : Single Reconstructed Pixel Layer'
+        }
+      };
+
+      const leakCards = document.querySelectorAll('.leak-card');
+      leakCards.forEach((card) => {
+        card.addEventListener('click', () => {
+          leakCards.forEach((c) => {
+            c.classList.remove('active', 'border-crimson/60', 'bg-crimson/[0.06]');
+            c.classList.add('studio-panel-interactive');
+          });
+          card.classList.add('active', 'border-crimson/60', 'bg-crimson/[0.06]');
+          card.classList.remove('studio-panel-interactive');
+
+          const data = vectorDossiers[card.dataset.vector];
+          if (data) {
+            document.getElementById('dossier-badge').textContent = data.badge;
+            document.getElementById('dossier-tag').textContent = data.tag;
+            document.getElementById('dossier-title').textContent = data.title;
+            document.getElementById('dossier-scenario').innerHTML = `<strong class="text-ivory">OSINT Scenario:</strong> ${data.scenario.replace('OSINT Scenario: ', '')}`;
+            document.getElementById('dossier-raw').textContent = data.raw;
+            document.getElementById('dossier-clean').textContent = data.clean;
+          }
+        });
+      });
+
+      /* ---------------------------------------------------------------------
+       * 5. LIVE CLIENT-SIDE FORENSIC X-RAY & PIXEL RECONSTRUCTION SANITIZER
+       * --------------------------------------------------------------------- */
+      const localFileInput = document.getElementById('local-file-input');
+      const btnResetSample = document.getElementById('btn-reset-sample');
+      const btnTriggerSanitization = document.getElementById('btn-trigger-sanitization');
+      const labLaserContainer = document.getElementById('lab-laser-container');
+
+      const labBeforeFilename = document.getElementById('lab-before-filename');
+      const labBeforeSize = document.getElementById('lab-before-size');
+      const labBeforeImg = document.getElementById('lab-before-img');
+      const labBeforeSvg = document.getElementById('lab-before-svg');
+      const labBeforeOverlayBadge = document.getElementById('lab-before-overlay-badge');
+      const labBeforeRows = document.getElementById('lab-before-rows');
+
+      const labAfterImg = document.getElementById('lab-after-img');
+      const labAfterSvg = document.getElementById('lab-after-svg');
+      const btnDownloadClean = document.getElementById('btn-download-clean');
+      const labAfterStatus = document.getElementById('lab-after-status');
+
+      function triggerLaserSweep() {
+        labLaserContainer.classList.remove('hidden');
+        labLaserContainer.innerHTML = '<div class="laser-line"></div>';
+        setTimeout(() => {
+          labLaserContainer.classList.add('hidden');
+          labLaserContainer.innerHTML = '';
+        }, 1650);
+      }
+
+      // Lightweight client-side EXIF ASCII / GPS marker scanner for real user files
+      function inspectBinaryMetadata(arrayBuffer, file) {
+        const bytes = new Uint8Array(arrayBuffer);
+        const maxScan = Math.min(bytes.length, 65536);
+        let asciiDump = '';
+        for (let i = 0; i < maxScan; i++) {
+          const c = bytes[i];
+          asciiDump += c >= 32 && c <= 126 ? String.fromCharCode(c) : ' ';
+        }
+
+        const hasExif = asciiDump.includes('Exif');
+        const hasGps = asciiDump.includes('GPS') || asciiDump.includes('WGS-84');
+        const hasXmp = asciiDump.includes('http://ns.adobe.com/xap');
+        const dateMatch = asciiDump.match(/\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}/);
+        const makeMatch = asciiDump.match(/(Apple|Samsung|Google|Canon|Nikon|Sony|Fujifilm|Xiaomi|OnePlus)/i);
+
+        return {
+          hasExif,
+          hasGps,
+          hasXmp,
+          timestamp: dateMatch ? dateMatch[0] : 'Not Detected in Header',
+          device: makeMatch ? `${makeMatch[0]} Device Detected` : (file.type || 'Unknown Source'),
+          sizeKB: (file.size / 1024).toFixed(1)
+        };
+      }
+
+      // Reconstruct real uploaded image onto an HTML5 Canvas (true pixel reconstruction)
+      function reconstructClientImage(imgElement) {
+        const offscreen = document.createElement('canvas');
+        offscreen.width = imgElement.naturalWidth || 800;
+        offscreen.height = imgElement.naturalHeight || 600;
+        const octx = offscreen.getContext('2d');
+        octx.fillStyle = '#FFFFFF';
+        octx.fillRect(0, 0, offscreen.width, offscreen.height);
+        octx.drawImage(imgElement, 0, 0);
+
+        const cleanDataUrl = offscreen.toDataURL('image/jpeg', 0.92);
+        labAfterSvg.classList.add('hidden');
+        labAfterImg.src = cleanDataUrl;
+        labAfterImg.classList.remove('hidden');
+
+        btnDownloadClean.href = cleanDataUrl;
+        btnDownloadClean.classList.remove('hidden');
+        labAfterStatus.textContent = `${offscreen.width}x${offscreen.height} · REBUILT JPEG`;
+      }
+
+      localFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        const readerBuffer = new FileReader();
+        readerBuffer.onload = (ev) => {
+          const audit = inspectBinaryMetadata(ev.target.result, file);
+
+          labBeforeFilename.textContent = file.name;
+          labBeforeSize.textContent = `${audit.sizeKB} KB · ${file.type.toUpperCase()}`;
+          labBeforeOverlayBadge.textContent = audit.hasGps
+            ? 'GPS / LOCATION TAGS DETECTED'
+            : audit.hasExif
+            ? 'EXIF METADATA BLOCK PRESENT'
+            : 'HEADER SCANNED (READY TO NORMALIZE)';
+
+          labBeforeRows.innerHTML = `
+            <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+              <span class="text-muted">EXIF / XMP Headers</span>
+              <span class="text-rose-300 font-semibold text-right">${audit.hasExif ? 'EXIF Found' : 'No EXIF'} · ${audit.hasXmp ? 'XMP Found' : 'No XMP'}</span>
+            </div>
+            <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+              <span class="text-muted">GPS Marker Scan</span>
+              <span class="${audit.hasGps ? 'text-crimson' : 'text-amber-300'} font-semibold text-right">${audit.hasGps ? 'GPS IFD DETECTED' : 'No Explicit GPS Marker'}</span>
+            </div>
+            <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+              <span class="text-muted">Embedded Timestamp</span>
+              <span class="text-amber-300 font-semibold text-right">${audit.timestamp}</span>
+            </div>
+            <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+              <span class="text-muted">Manufacturer / Format</span>
+              <span class="text-rose-300 text-right">${audit.device}</span>
+            </div>
+          `;
+        };
+        readerBuffer.readAsArrayBuffer(file);
+
+        const readerUrl = new FileReader();
+        readerUrl.onload = (ev) => {
+          labBeforeSvg.classList.add('hidden');
+          labBeforeImg.src = ev.target.result;
+          labBeforeImg.classList.remove('hidden');
+          labBeforeImg.onload = () => {
+            triggerLaserSweep();
+            reconstructClientImage(labBeforeImg);
+            showToast(`Reconstructed ${file.name} → clean IMG_001.jpg`);
+          };
+        };
+        readerUrl.readAsDataURL(file);
+      });
+
+      btnResetSample.addEventListener('click', () => {
+        labBeforeFilename.textContent = 'photo_2026.jpg';
+        labBeforeSize.textContent = '3.42 MB · RAW EXIF';
+        labBeforeOverlayBadge.textContent = 'GPS: 37.774929° N, -122.419416° W';
+        labBeforeImg.classList.add('hidden');
+        labBeforeSvg.classList.remove('hidden');
+        labAfterImg.classList.add('hidden');
+        labAfterSvg.classList.remove('hidden');
+        btnDownloadClean.classList.add('hidden');
+        labAfterStatus.textContent = 'NORMALIZED JPEG · CLEAN EXIF';
+        labBeforeRows.innerHTML = `
+          <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+            <span class="text-muted">GPS Coordinates</span>
+            <span class="text-rose-300 font-semibold text-right">37.774929° N, -122.419416° W</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+            <span class="text-muted">Device &amp; OS</span>
+            <span class="text-rose-300 font-semibold text-right">Apple iPhone 15 Pro (iOS 17.2.1)</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+            <span class="text-muted">Capture Timestamp</span>
+            <span class="text-amber-300 font-semibold text-right">2026:10:14 14:32:18 PST</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+            <span class="text-muted">Serial &amp; UserComment</span>
+            <span class="text-rose-300 text-right">SN: F2L9X84Q91 · "John Doe Trip"</span>
+          </div>
+        `;
+        showToast('Loaded built-in forensic sample (photo_2026.jpg)');
+      });
+
+      btnTriggerSanitization.addEventListener('click', () => {
+        triggerLaserSweep();
+        showToast('Pixel reconstruction complete · GPS stripped · Exported IMG_001.jpg');
+      });
+
+      /* ---------------------------------------------------------------------
+       * 6. CLI BATCH SIMULATOR, FAQ ACCORDION & CLIPBOARD UTILITIES
+       * --------------------------------------------------------------------- */
+      const btnSimulateCli = document.getElementById('btn-simulate-cli');
+      const cliSimOutput = document.getElementById('cli-sim-output');
+
+      btnSimulateCli.addEventListener('click', () => {
+        const steps = [
+          { text: '[SCAN] Found 3 supported images: photo_2026.jpg, vacation.png, screenshot.webp', cls: 'text-slate-300' },
+          { text: '[1/3] Reconstructing photo_2026.jpg -> Stripped GPS + Serial -> Saved IMG_001.jpg', cls: 'text-emerald-400' },
+          { text: '[2/3] Reconstructing vacation.png   -> Converted RGBA->RGB   -> Saved IMG_002.jpg', cls: 'text-emerald-400' },
+          { text: '[3/3] Reconstructing screenshot.webp -> Injected Base EXIF  -> Saved IMG_003.jpg', cls: 'text-emerald-400' },
+          { text: '[CLEANUP] Removed 3 original files. Sanitization complete (0 GPS tags written).', cls: 'text-laser font-bold' }
+        ];
+
+        cliSimOutput.innerHTML = '';
+        steps.forEach((step, idx) => {
+          setTimeout(() => {
+            const line = document.createElement('div');
+            line.className = step.cls;
+            line.textContent = step.text;
+            cliSimOutput.appendChild(line);
+          }, idx * 340);
+        });
+      });
+
+      // FAQ Accordion
+      document.querySelectorAll('.accordion-trigger').forEach((trigger) => {
+        trigger.addEventListener('click', () => {
+          const item = trigger.closest('.accordion-item');
+          const isOpen = item.getAttribute('data-open') === 'true';
+          document.querySelectorAll('.accordion-item').forEach((el) => el.setAttribute('data-open', 'false'));
+          item.setAttribute('data-open', isOpen ? 'false' : 'true');
+        });
+      });
+
+      // Mobile Menu Toggle
+      const mobileNavToggle = document.getElementById('mobile-nav-toggle');
+      const mobileNavDrawer = document.getElementById('mobile-nav-drawer');
+      mobileNavToggle.addEventListener('click', () => {
+        const hidden = mobileNavDrawer.classList.toggle('hidden');
+        mobileNavToggle.setAttribute('aria-expanded', String(!hidden));
+      });
+      mobileNavDrawer.querySelectorAll('a').forEach((a) => {
+        a.addEventListener('click', () => {
+          mobileNavDrawer.classList.add('hidden');
+          mobileNavToggle.setAttribute('aria-expanded', 'false');
+        });
+      });
+
+      // Safe Clipboard Copy (execCommand fallback for sandboxed iframes)
+      function showToast(msg) {
+        const stack = document.getElementById('toast-stack');
+        const el = document.createElement('div');
+        el.className = 'studio-panel px-4 py-3 rounded-xl border-laser/50 font-mono text-xs text-ivory shadow-2xl flex items-center gap-2.5 transition-all duration-300';
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-laser"></span><span>${msg}</span>`;
+        stack.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(8px)';
+          setTimeout(() => el.remove(), 300);
+        }, 3000);
+      }
+
+      document.querySelectorAll('.copy-trigger').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cmd = btn.getAttribute('data-copy-cmd') || '';
+          const ta = document.createElement('textarea');
+          ta.value = cmd;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast('Command copied to clipboard');
+          } catch (err) {
+            showToast('Unable to copy automatically');
+          }
+          document.body.removeChild(ta);
+        });
+      });
+
+      // Initialize 4K 3D Neural Morph Engine on Window Load
+      window.addEventListener('resize', resize4KCanvas);
+      window.addEventListener('load', () => {
+        resize4KCanvas();
+        buildMorphTargets();
+        handleScroll();
+        requestAnimationFrame(render3DNeuralMorph);
+      });
+    })();
+  </script>
+</body>
+</html>
