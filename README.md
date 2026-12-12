@@ -1,12 +1,19 @@
 # EXIF Shield
 
-\<p align="center">
-&#x20; \<strong>Image Metadata Sanitization & Privacy Protection\</strong>
-\</p>
+<p align="center">
+  <strong>Image Metadata Sanitization & Privacy Protection</strong>
+</p>
 
-\<p align="center">   A lightweight Python security utility designed to remove potentially sensitive metadata from digital images before they are shared online. \</p>
+<p align="center">
+  A lightweight Python security utility designed to remove potentially sensitive metadata from digital images before they are shared online.
+</p>
 
-\<p align="center">   ![Python]\([https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square\&logo=python\&logoColor=white))   ![License]\([https://img.shields.io/badge/License-MIT-green?style=flat-square](https://img.shields.io/badge/License-MIT-green?style=flat-square))   ![Security]\([https://img.shields.io/badge/Focus-Privacy%20%26%20Security-blue?style=flat-square](https://img.shields.io/badge/Focus-Privacy%20%26%20Security-blue?style=flat-square))   ![Platform]\([https://img.shields.io/badge/Platform-Cross--Platform-lightgrey?style=flat-square](https://img.shields.io/badge/Platform-Cross--Platform-lightgrey?style=flat-square)) \</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="MIT License">
+  <img src="https://img.shields.io/badge/Focus-Privacy%20%26%20Security-blue?style=flat-square" alt="Privacy and Security">
+  <img src="https://img.shields.io/badge/Platform-Cross--Platform-lightgrey?style=flat-square" alt="Cross Platform">
+</p>
 
 ---
 
