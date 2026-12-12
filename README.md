@@ -222,8 +222,8 @@ Always maintain backups of original files and verify processed images before sha
 
 ---
 
-\<p align="center">
-&#x20; \<strong>EXIF Shield\</strong>
-&#x20; \<br>
-&#x20; Privacy starts with what you share.
-\</p>
+<p align="center">
+  <strong>EXIF Shield</strong>
+  <br>
+  Privacy starts with what you share.
+</p>
