@@ -737,7 +737,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
                 <!-- Visual Viewport -->
                 <div class="relative h-52 rounded-xl overflow-hidden hairline-border bg-[#0A0D14] flex items-center justify-center">
                   <img id="lab-before-img" alt="Original Uploaded Preview" class="hidden w-full h-full object-cover" />
-                  <!-- Built-in Architectural Forensic Sample Illustration -->
                   <svg id="lab-before-svg" viewBox="0 0 480 210" class="w-full h-full object-cover" xmlns="http://www.w3.org/2000/svg">
                     <defs>
                       <linearGradient id="forensicSky" x1="0" y1="0" x2="0" y2="1">
@@ -750,7 +749,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
                     <rect x="115" y="55" width="8" height="82" fill="#FF3B5C" opacity="0.85" />
                     <rect x="310" y="68" width="7" height="69" fill="#FF3B5C" opacity="0.85" />
                     <path d="M45 135 Q118 58 215 108 Q313 68 415 135" stroke="#FF3B5C" stroke-width="2" fill="none" />
-                    <!-- Reticle -->
                     <circle cx="195" cy="105" r="34" stroke="#FF3B5C" stroke-width="1.2" stroke-dasharray="4 3" fill="rgba(255,59,92,0.1)" />
                     <line x1="150" y1="105" x2="240" y2="105" stroke="#FF3B5C" stroke-width="1" />
                     <line x1="195" y1="60" x2="195" y2="150" stroke="#FF3B5C" stroke-width="1" />
@@ -1245,7 +1243,7 @@ Exposure Risk  : 0.00% Location Leakage</pre>
        *    - Stage 5 (FAQs/Footer):  Heraldic EXIF Shield Crest Emblem
        * --------------------------------------------------------------------- */
       const canvas = document.getElementById('neural-morph-canvas');
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
       const navTopologyLabel = document.getElementById('nav-topology-label');
       const navStatusDot = document.getElementById('nav-status-dot');
       const hudShapeName = document.getElementById('hud-shape-name');
@@ -1262,7 +1260,7 @@ Exposure Risk  : 0.00% Location Leakage</pre>
 
       let targetMorph = 0; // 0..5
       let currentMorph = 0;
-      let scrollY = window.scrollY;
+      let scrollY = window.scrollY || 0;
       let scrollVelocity = 0;
 
       const stageThemes = [
@@ -1330,12 +1328,17 @@ Exposure Risk  : 0.00% Location Leakage</pre>
         active: false
       };
 
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
       function resize4KCanvas() {
+        if (!canvas || !ctx) return;
         dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-        width = window.innerWidth;
-        height = window.innerHeight;
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
+        width = Math.max(320, window.innerWidth || document.documentElement.clientWidth || 1280);
+        height = Math.max(320, window.innerHeight || document.documentElement.clientHeight || 720);
+        canvas.width = Math.max(1, Math.floor(width * dpr));
+        canvas.height = Math.max(1, Math.floor(height * dpr));
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
 
@@ -1347,24 +1350,18 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           const u = i / NODE_COUNT;
           const targets = [];
 
-          // -----------------------------------------------------------------
           // STAGE 0: CAMERA APERTURE IRIS (Hero)
-          // Concentric outer lens barrels + 7 mechanical diaphragm iris blades
-          // -----------------------------------------------------------------
           let s0;
           if (i < 56) {
-            // Outer lens barrel ring (front & back depth)
             const a = (i / 56) * Math.PI * 2;
             const zLayer = (i % 2 === 0 ? -1 : 1) * 28;
             s0 = { x: Math.cos(a) * 235, y: Math.sin(a) * 235, z: zLayer };
           } else if (i < 98) {
-            // Mid optical housing ring
             const a = ((i - 56) / 42) * Math.PI * 2;
             s0 = { x: Math.cos(a) * 168, y: Math.sin(a) * 168, z: 0 };
           } else {
-            // 7 angled aperture shutter blades framing central pupil
             const bladeIdx = (i - 98) % 7;
-            const stepInBlade = Math.floor((i - 98) / 7) / 10; // 0..1
+            const stepInBlade = Math.floor((i - 98) / 7) / 10;
             const baseAngle = (bladeIdx / 7) * Math.PI * 2;
             const innerR = 68;
             const outerR = 158;
@@ -1378,24 +1375,18 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           }
           targets.push(s0);
 
-          // -----------------------------------------------------------------
           // STAGE 1: GEOLOCATION GPS PIN & RADAR PULSE (Leak Vectors)
-          // Iconic 3D teardrop map-pin hovering above concentric ground radar
-          // -----------------------------------------------------------------
           let s1;
           if (i < 96) {
-            // 3D Teardrop GPS Pin silhouette
             const ringSteps = 12;
-            const latIdx = i % ringSteps; // 0 (bottom tip) to 11 (top crown)
-            const lonIdx = Math.floor(i / ringSteps); // 0..7 around pin axis
-            const v = latIdx / (ringSteps - 1); // 0 = sharp tip at bottom, 1 = rounded crown
+            const latIdx = i % ringSteps;
+            const lonIdx = Math.floor(i / ringSteps);
+            const v = latIdx / (ringSteps - 1);
             const theta = (lonIdx / 8) * Math.PI * 2;
-            // Teardrop profile radius: tapers sharply to point at bottom, bulges at upper head
             const pinProfileR = v < 0.55
               ? (v / 0.55) * 95
               : Math.sin(((v - 0.55) / 0.45) * (Math.PI * 0.5) + Math.PI * 0.5) * 95;
-            const py = 125 - v * 285; // Bottom tip at y = +125, top crown at y = -160
-            // Carve out iconic central hollow lens hole in the upper pin head
+            const py = 125 - v * 285;
             const isHollowHole = v > 0.58 && v < 0.82 && (lonIdx === 0 || lonIdx === 4);
             const finalR = isHollowHole ? pinProfileR * 0.42 : pinProfileR;
             s1 = {
@@ -1404,7 +1395,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
               z: Math.sin(theta) * finalR * 0.65
             };
           } else {
-            // Two concentric horizontal radar target rings beneath the pin tip
             const radarIdx = i - 96;
             const isOuterRadar = radarIdx >= 36;
             const seg = (radarIdx % 36) / 36;
@@ -1418,13 +1408,10 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           }
           targets.push(s1);
 
-          // -----------------------------------------------------------------
           // STAGE 2: PIXEL-RECONSTRUCTION DUAL SCANNING GRID (Live X-Ray Lab)
-          // Two parallel 3D optical sensor planes separated in Z/Y space
-          // -----------------------------------------------------------------
           const cols = 12;
           const rows = 7;
-          const layer = i < 84 ? 0 : 1; // Layer 0 = dirty EXIF plane, Layer 1 = clean pixel plane
+          const layer = i < 84 ? 0 : 1;
           const idxInLayer = i % 84;
           const gx = (idxInLayer % cols) - (cols - 1) / 2;
           const gy = Math.floor(idxInLayer / cols) - (rows - 1) / 2;
@@ -1435,12 +1422,9 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           };
           targets.push(s2);
 
-          // -----------------------------------------------------------------
           // STAGE 3: 7-STEP SEQUENTIAL HELICAL CONDUIT (Pipeline)
-          // Flowing double-helix tunnel representing step 01 -> 07 processing
-          // -----------------------------------------------------------------
-          const strand = i % 2; // 0 or 1
-          const stepPos = Math.floor(i / 2) / (NODE_COUNT / 2); // 0..1 along conduit
+          const strand = i % 2;
+          const stepPos = Math.floor(i / 2) / (NODE_COUNT / 2);
           const helixAngle = stepPos * Math.PI * 5 + strand * Math.PI;
           const conduitRadius = 115 + Math.sin(stepPos * Math.PI) * 35;
           const s3 = {
@@ -1450,16 +1434,12 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           };
           targets.push(s3);
 
-          // -----------------------------------------------------------------
           // STAGE 4: HEXAGONAL CRYPTOGRAPHIC CUBE / TERMINAL MATRIX (CLI)
-          // Crisp 3D cube wireframe edges + internal core bus
-          // -----------------------------------------------------------------
           let s4;
           const cubeHalf = 155;
           if (i < 144) {
-            // 12 edges of a cube, 12 nodes along each edge
             const edgeIdx = Math.floor(i / 12);
-            const tEdge = ((i % 12) / 11) * 2 - 1; // -1..1
+            const tEdge = ((i % 12) / 11) * 2 - 1;
             const edgeDefs = [
               [tEdge, -1, -1], [tEdge, 1, -1], [tEdge, -1, 1], [tEdge, 1, 1],
               [-1, tEdge, -1], [1, tEdge, -1], [-1, tEdge, 1], [1, tEdge, 1],
@@ -1468,7 +1448,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
             const [ex, ey, ez] = edgeDefs[edgeIdx];
             s4 = { x: ex * cubeHalf, y: ey * cubeHalf, z: ez * cubeHalf };
           } else {
-            // Inner cryptographic core octahedron (24 nodes)
             const coreIdx = i - 144;
             const ca = (coreIdx / 24) * Math.PI * 2;
             const cz = ((coreIdx % 3) - 1) * 55;
@@ -1476,13 +1455,9 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           }
           targets.push(s4);
 
-          // -----------------------------------------------------------------
           // STAGE 5: HERALDIC EXIF SHIELD CREST (FAQs & Footer)
-          // Symmetrical pointed shield perimeter + inner protective aperture ring
-          // -----------------------------------------------------------------
           let s5;
           if (i < 112) {
-            // Symmetrical Heraldic Shield Outline (front & back 3D depth)
             const perimIdx = i % 56;
             const depthSign = i < 56 ? -1 : 1;
             const p = perimIdx / 56;
@@ -1490,34 +1465,28 @@ Exposure Risk  : 0.00% Location Leakage</pre>
             let sy = 0;
 
             if (p < 0.25) {
-              // Top crest arch: left (-155, -175) -> center peak (0, -210) -> right (155, -175)
               const k = p / 0.25;
               sx = lerp(-155, 155, k);
               sy = -175 - Math.sin(k * Math.PI) * 36;
             } else if (p < 0.45) {
-              // Right upper vertical wall: (155, -175) -> (155, -20)
               const k = (p - 0.25) / 0.20;
               sx = 155;
               sy = lerp(-175, -20, k);
             } else if (p < 0.70) {
-              // Right sweeping curve down to bottom shield point: (155, -20) -> (0, 215)
               const k = (p - 0.45) / 0.25;
               sx = Math.cos(k * Math.PI * 0.5) * 155;
               sy = -20 + Math.pow(k, 1.15) * 235;
             } else if (p < 0.95) {
-              // Left sweeping curve up from bottom point: (0, 215) -> (-155, -20)
               const k = (p - 0.70) / 0.25;
               sx = -Math.sin(k * Math.PI * 0.5) * 155;
               sy = 215 - Math.pow(1 - k, 1.15) * 235;
             } else {
-              // Left upper vertical wall: (-155, -20) -> (-155, -175)
               const k = (p - 0.95) / 0.05;
               sx = -155;
               sy = lerp(-20, -175, k);
             }
             s5 = { x: sx, y: sy, z: depthSign * 24 };
           } else {
-            // Inner Shield Protective Core Ring (56 nodes)
             const coreU = (i - 112) / 56;
             const ca = coreU * Math.PI * 2;
             const rCore = i % 2 === 0 ? 78 : 42;
@@ -1536,13 +1505,10 @@ Exposure Risk  : 0.00% Location Leakage</pre>
             z: 0,
             scale: 1,
             isAccent: i % 6 === 0,
-            phase: u * Math.PI * 2
+            phase: u * Math.PI * 2,
+            isLaserLit: false
           });
         }
-      }
-
-      function lerp(a, b, t) {
-        return a + (b - a) * t;
       }
 
       function spawnSynapticPulse() {
@@ -1562,21 +1528,27 @@ Exposure Risk  : 0.00% Location Leakage</pre>
 
       let rotY = 0;
       let rotX = 0.16;
+      let rafId = null;
 
-      function render3DNeuralMorph(time) {
+      function render3DNeuralMorph(time = 0) {
+        if (!ctx || !canvas) return;
+        if (!nodes.length) {
+          buildMorphTargets();
+        }
+        if (width === 0 || height === 0) {
+          resize4KCanvas();
+        }
+
         ctx.clearRect(0, 0, width, height);
 
-        // Spring-damped interpolation toward active section morph index (0..5)
         currentMorph += (targetMorph - currentMorph) * 0.065;
         scrollVelocity *= 0.9;
 
         const baseIdx = Math.max(0, Math.min(4, Math.floor(currentMorph)));
         const nextIdx = Math.min(5, baseIdx + 1);
         const frac = Math.max(0, Math.min(1, currentMorph - baseIdx));
-        // Smoothstep easing between shapes
         const easedFrac = frac * frac * (3 - 2 * frac);
 
-        // Interpolate active color palette between stages
         const themeA = stageThemes[baseIdx];
         const themeB = stageThemes[nextIdx];
         const priR = Math.round(lerp(themeA.primary[0], themeB.primary[0], easedFrac));
@@ -1587,9 +1559,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
         const accG = Math.round(lerp(themeA.accent[1], themeB.accent[1], easedFrac));
         const accB = Math.round(lerp(themeA.accent[2], themeB.accent[2], easedFrac));
 
-        // Thematic rotation behavior per stage:
-        // Shield (stage 5) gently oscillates forward-facing so crest remains unmistakable;
-        // Other formations rotate smoothly in 3D space.
         const shieldWeight = Math.max(0, currentMorph - 4);
         const autoSpinSpeed = lerp(0.0028, 0.0005, shieldWeight);
         rotY += autoSpinSpeed + Math.abs(scrollVelocity) * 0.00014;
@@ -1609,7 +1578,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
         const centerY = height * 0.52;
         const fov = 720;
 
-        // Laser wave Y-coordinate for Stage 2 (X-Ray Lab scanning plane)
         const scanWaveY = Math.sin(time * 0.0026) * 140;
 
         for (let i = 0; i < NODE_COUNT; i++) {
@@ -1621,26 +1589,21 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           let ty = lerp(pA.y, pB.y, easedFrac);
           let tz = lerp(pA.z, pB.z, easedFrac);
 
-          // Stage-specific micro-animation
           if (Math.abs(currentMorph - 0) < 0.5) {
-            // Subtle aperture breathing
             const breathe = 1 + Math.sin(time * 0.002) * 0.035;
             tx *= breathe;
             ty *= breathe;
           } else if (Math.abs(currentMorph - 1) < 0.5 && i >= 96) {
-            // Expanding radar pulse on the horizontal ground rings beneath GPS pin
             const radarExpand = 1 + ((time * 0.0005 + (i >= 132 ? 0.5 : 0)) % 1) * 0.22;
             tx *= radarExpand;
             tz *= radarExpand;
           } else if (Math.abs(currentMorph - 2) < 0.5) {
-            // Laser scan wave ripple across the dual-layer pixel matrix
             const distToLaser = Math.abs(ty - scanWaveY);
             if (distToLaser < 35) {
               tz += (1 - distToLaser / 35) * 22;
             }
           }
 
-          // 3D Rotation
           const x1 = tx * cosY - tz * sinY;
           const z1 = tz * cosY + tx * sinY;
           const y2 = ty * cosX - z1 * sinX;
@@ -1650,7 +1613,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           let sx = centerX + x1 * perspective;
           let sy = centerY + y2 * perspective;
 
-          // Pointer magnetic repulsion
           if (pointer.active) {
             const dx = sx - pointer.x;
             const dy = sy - pointer.y;
@@ -1669,7 +1631,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           n.isLaserLit = Math.abs(currentMorph - 2) < 0.5 && Math.abs(ty - scanWaveY) < 28;
         }
 
-        // Draw Neural Edges
         const maxEdgeDist = width < 768 ? 82 : 104;
         ctx.lineWidth = 0.8;
 
@@ -1691,7 +1652,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           }
         }
 
-        // Draw Synaptic Pulses
         if (Math.random() < 0.16) spawnSynapticPulse();
         for (let p = pulses.length - 1; p >= 0; p--) {
           const pulse = pulses[p];
@@ -1711,7 +1671,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           ctx.fill();
         }
 
-        // Draw 3D Nodes
         for (let i = 0; i < NODE_COUNT; i++) {
           const n = nodes[i];
           const baseRadius = n.isLaserLit ? 3.2 : n.isAccent ? 2.7 : 1.75;
@@ -1731,7 +1690,7 @@ Exposure Risk  : 0.00% Location Leakage</pre>
           ctx.fill();
         }
 
-        requestAnimationFrame(render3DNeuralMorph);
+        rafId = requestAnimationFrame(render3DNeuralMorph);
       }
 
       /* ---------------------------------------------------------------------
@@ -1765,13 +1724,15 @@ Exposure Risk  : 0.00% Location Leakage</pre>
       }
 
       function handleScroll() {
-        const currentY = window.scrollY;
+        const currentY = window.scrollY || 0;
         scrollVelocity = currentY - scrollY;
         scrollY = currentY;
 
         const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
         const pct = maxScroll > 0 ? (currentY / maxScroll) * 100 : 0;
-        scrollProgressBar.style.width = `${pct.toFixed(2)}%`;
+        if (scrollProgressBar) {
+          scrollProgressBar.style.width = `${pct.toFixed(2)}%`;
+        }
 
         const midViewport = currentY + window.innerHeight * 0.45;
         sections.forEach((sec) => {
@@ -1787,7 +1748,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
 
       window.addEventListener('scroll', handleScroll, { passive: true });
 
-      // Staggered intersection observer for editorial reveal elements
       const revealObserver = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
@@ -1810,8 +1770,8 @@ Exposure Risk  : 0.00% Location Leakage</pre>
       window.addEventListener('mousemove', (e) => {
         pointer.x = e.clientX;
         pointer.y = e.clientY;
-        pointer.nx = (e.clientX / width - 0.5) * 2;
-        pointer.ny = (e.clientY / height - 0.5) * 2;
+        pointer.nx = (e.clientX / Math.max(1, width) - 0.5) * 2;
+        pointer.ny = (e.clientY / Math.max(1, height) - 0.5) * 2;
         pointer.active = true;
 
         if (cursorFollower) {
@@ -1928,6 +1888,7 @@ Exposure Risk  : 0.00% Location Leakage</pre>
       const labAfterStatus = document.getElementById('lab-after-status');
 
       function triggerLaserSweep() {
+        if (!labLaserContainer) return;
         labLaserContainer.classList.remove('hidden');
         labLaserContainer.innerHTML = '<div class="laser-line"></div>';
         setTimeout(() => {
@@ -1936,7 +1897,6 @@ Exposure Risk  : 0.00% Location Leakage</pre>
         }, 1650);
       }
 
-      // Lightweight client-side EXIF ASCII / GPS marker scanner for real user files
       function inspectBinaryMetadata(arrayBuffer, file) {
         const bytes = new Uint8Array(arrayBuffer);
         const maxScan = Math.min(bytes.length, 65536);
@@ -1962,112 +1922,128 @@ Exposure Risk  : 0.00% Location Leakage</pre>
         };
       }
 
-      // Reconstruct real uploaded image onto an HTML5 Canvas (true pixel reconstruction)
       function reconstructClientImage(imgElement) {
         const offscreen = document.createElement('canvas');
         offscreen.width = imgElement.naturalWidth || 800;
         offscreen.height = imgElement.naturalHeight || 600;
         const octx = offscreen.getContext('2d');
+        if (!octx) return;
         octx.fillStyle = '#FFFFFF';
         octx.fillRect(0, 0, offscreen.width, offscreen.height);
         octx.drawImage(imgElement, 0, 0);
 
         const cleanDataUrl = offscreen.toDataURL('image/jpeg', 0.92);
-        labAfterSvg.classList.add('hidden');
-        labAfterImg.src = cleanDataUrl;
-        labAfterImg.classList.remove('hidden');
+        if (labAfterSvg && labAfterImg && btnDownloadClean && labAfterStatus) {
+          labAfterSvg.classList.add('hidden');
+          labAfterImg.src = cleanDataUrl;
+          labAfterImg.classList.remove('hidden');
 
-        btnDownloadClean.href = cleanDataUrl;
-        btnDownloadClean.classList.remove('hidden');
-        labAfterStatus.textContent = `${offscreen.width}x${offscreen.height} · REBUILT JPEG`;
+          btnDownloadClean.href = cleanDataUrl;
+          btnDownloadClean.classList.remove('hidden');
+          labAfterStatus.textContent = `${offscreen.width}x${offscreen.height} · REBUILT JPEG`;
+        }
       }
 
-      localFileInput.addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
+      if (localFileInput) {
+        localFileInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
 
-        const readerBuffer = new FileReader();
-        readerBuffer.onload = (ev) => {
-          const audit = inspectBinaryMetadata(ev.target.result, file);
+          const readerBuffer = new FileReader();
+          readerBuffer.onload = (ev) => {
+            const audit = inspectBinaryMetadata(ev.target.result, file);
 
-          labBeforeFilename.textContent = file.name;
-          labBeforeSize.textContent = `${audit.sizeKB} KB · ${file.type.toUpperCase()}`;
-          labBeforeOverlayBadge.textContent = audit.hasGps
-            ? 'GPS / LOCATION TAGS DETECTED'
-            : audit.hasExif
-            ? 'EXIF METADATA BLOCK PRESENT'
-            : 'HEADER SCANNED (READY TO NORMALIZE)';
+            if (labBeforeFilename) labBeforeFilename.textContent = file.name;
+            if (labBeforeSize) labBeforeSize.textContent = `${audit.sizeKB} KB · ${file.type.toUpperCase()}`;
+            if (labBeforeOverlayBadge) {
+              labBeforeOverlayBadge.textContent = audit.hasGps
+                ? 'GPS / LOCATION TAGS DETECTED'
+                : audit.hasExif
+                ? 'EXIF METADATA BLOCK PRESENT'
+                : 'HEADER SCANNED (READY TO NORMALIZE)';
+            }
 
-          labBeforeRows.innerHTML = `
-            <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
-              <span class="text-muted">EXIF / XMP Headers</span>
-              <span class="text-rose-300 font-semibold text-right">${audit.hasExif ? 'EXIF Found' : 'No EXIF'} · ${audit.hasXmp ? 'XMP Found' : 'No XMP'}</span>
-            </div>
-            <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
-              <span class="text-muted">GPS Marker Scan</span>
-              <span class="${audit.hasGps ? 'text-crimson' : 'text-amber-300'} font-semibold text-right">${audit.hasGps ? 'GPS IFD DETECTED' : 'No Explicit GPS Marker'}</span>
-            </div>
-            <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
-              <span class="text-muted">Embedded Timestamp</span>
-              <span class="text-amber-300 font-semibold text-right">${audit.timestamp}</span>
-            </div>
-            <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
-              <span class="text-muted">Manufacturer / Format</span>
-              <span class="text-rose-300 text-right">${audit.device}</span>
-            </div>
-          `;
-        };
-        readerBuffer.readAsArrayBuffer(file);
-
-        const readerUrl = new FileReader();
-        readerUrl.onload = (ev) => {
-          labBeforeSvg.classList.add('hidden');
-          labBeforeImg.src = ev.target.result;
-          labBeforeImg.classList.remove('hidden');
-          labBeforeImg.onload = () => {
-            triggerLaserSweep();
-            reconstructClientImage(labBeforeImg);
-            showToast(`Reconstructed ${file.name} → clean IMG_001.jpg`);
+            if (labBeforeRows) {
+              labBeforeRows.innerHTML = `
+                <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                  <span class="text-muted">EXIF / XMP Headers</span>
+                  <span class="text-rose-300 font-semibold text-right">${audit.hasExif ? 'EXIF Found' : 'No EXIF'} · ${audit.hasXmp ? 'XMP Found' : 'No XMP'}</span>
+                </div>
+                <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                  <span class="text-muted">GPS Marker Scan</span>
+                  <span class="${audit.hasGps ? 'text-crimson' : 'text-amber-300'} font-semibold text-right">${audit.hasGps ? 'GPS IFD DETECTED' : 'No Explicit GPS Marker'}</span>
+                </div>
+                <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                  <span class="text-muted">Embedded Timestamp</span>
+                  <span class="text-amber-300 font-semibold text-right">${audit.timestamp}</span>
+                </div>
+                <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                  <span class="text-muted">Manufacturer / Format</span>
+                  <span class="text-rose-300 text-right">${audit.device}</span>
+                </div>
+              `;
+            }
           };
-        };
-        readerUrl.readAsDataURL(file);
-      });
+          readerBuffer.readAsArrayBuffer(file);
 
-      btnResetSample.addEventListener('click', () => {
-        labBeforeFilename.textContent = 'photo_2026.jpg';
-        labBeforeSize.textContent = '3.42 MB · RAW EXIF';
-        labBeforeOverlayBadge.textContent = 'GPS: 37.774929° N, -122.419416° W';
-        labBeforeImg.classList.add('hidden');
-        labBeforeSvg.classList.remove('hidden');
-        labAfterImg.classList.add('hidden');
-        labAfterSvg.classList.remove('hidden');
-        btnDownloadClean.classList.add('hidden');
-        labAfterStatus.textContent = 'NORMALIZED JPEG · CLEAN EXIF';
-        labBeforeRows.innerHTML = `
-          <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
-            <span class="text-muted">GPS Coordinates</span>
-            <span class="text-rose-300 font-semibold text-right">37.774929° N, -122.419416° W</span>
-          </div>
-          <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
-            <span class="text-muted">Device &amp; OS</span>
-            <span class="text-rose-300 font-semibold text-right">Apple iPhone 15 Pro (iOS 17.2.1)</span>
-          </div>
-          <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
-            <span class="text-muted">Capture Timestamp</span>
-            <span class="text-amber-300 font-semibold text-right">2026:10:14 14:32:18 PST</span>
-          </div>
-          <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
-            <span class="text-muted">Serial &amp; UserComment</span>
-            <span class="text-rose-300 text-right">SN: F2L9X84Q91 · "John Doe Trip"</span>
-          </div>
-        `;
-        showToast('Loaded built-in forensic sample (photo_2026.jpg)');
-      });
+          const readerUrl = new FileReader();
+          readerUrl.onload = (ev) => {
+            if (labBeforeSvg && labBeforeImg) {
+              labBeforeSvg.classList.add('hidden');
+              labBeforeImg.src = ev.target.result;
+              labBeforeImg.classList.remove('hidden');
+              labBeforeImg.onload = () => {
+                triggerLaserSweep();
+                reconstructClientImage(labBeforeImg);
+                showToast(`Reconstructed ${file.name} → clean IMG_001.jpg`);
+              };
+            }
+          };
+          readerUrl.readAsDataURL(file);
+        });
+      }
 
-      btnTriggerSanitization.addEventListener('click', () => {
-        triggerLaserSweep();
-        showToast('Pixel reconstruction complete · GPS stripped · Exported IMG_001.jpg');
-      });
+      if (btnResetSample) {
+        btnResetSample.addEventListener('click', () => {
+          if (labBeforeFilename) labBeforeFilename.textContent = 'photo_2026.jpg';
+          if (labBeforeSize) labBeforeSize.textContent = '3.42 MB · RAW EXIF';
+          if (labBeforeOverlayBadge) labBeforeOverlayBadge.textContent = 'GPS: 37.774929° N, -122.419416° W';
+          if (labBeforeImg) labBeforeImg.classList.add('hidden');
+          if (labBeforeSvg) labBeforeSvg.classList.remove('hidden');
+          if (labAfterImg) labAfterImg.classList.add('hidden');
+          if (labAfterSvg) labAfterSvg.classList.remove('hidden');
+          if (btnDownloadClean) btnDownloadClean.classList.add('hidden');
+          if (labAfterStatus) labAfterStatus.textContent = 'NORMALIZED JPEG · CLEAN EXIF';
+          if (labBeforeRows) {
+            labBeforeRows.innerHTML = `
+              <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                <span class="text-muted">GPS Coordinates</span>
+                <span class="text-rose-300 font-semibold text-right">37.774929° N, -122.419416° W</span>
+              </div>
+              <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                <span class="text-muted">Device &amp; OS</span>
+                <span class="text-rose-300 font-semibold text-right">Apple iPhone 15 Pro (iOS 17.2.1)</span>
+              </div>
+              <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                <span class="text-muted">Capture Timestamp</span>
+                <span class="text-amber-300 font-semibold text-right">2026:10:14 14:32:18 PST</span>
+              </div>
+              <div class="p-2.5 rounded-lg bg-crimson/[0.07] border border-crimson/25 flex justify-between gap-4">
+                <span class="text-muted">Serial &amp; UserComment</span>
+                <span class="text-rose-300 text-right">SN: F2L9X84Q91 · "John Doe Trip"</span>
+              </div>
+            `;
+          }
+          showToast('Loaded built-in forensic sample (photo_2026.jpg)');
+        });
+      }
+
+      if (btnTriggerSanitization) {
+        btnTriggerSanitization.addEventListener('click', () => {
+          triggerLaserSweep();
+          showToast('Pixel reconstruction complete · GPS stripped · Exported IMG_001.jpg');
+        });
+      }
 
       /* ---------------------------------------------------------------------
        * 6. CLI BATCH SIMULATOR, FAQ ACCORDION & CLIPBOARD UTILITIES
@@ -2075,53 +2051,56 @@ Exposure Risk  : 0.00% Location Leakage</pre>
       const btnSimulateCli = document.getElementById('btn-simulate-cli');
       const cliSimOutput = document.getElementById('cli-sim-output');
 
-      btnSimulateCli.addEventListener('click', () => {
-        const steps = [
-          { text: '[SCAN] Found 3 supported images: photo_2026.jpg, vacation.png, screenshot.webp', cls: 'text-slate-300' },
-          { text: '[1/3] Reconstructing photo_2026.jpg -> Stripped GPS + Serial -> Saved IMG_001.jpg', cls: 'text-emerald-400' },
-          { text: '[2/3] Reconstructing vacation.png   -> Converted RGBA->RGB   -> Saved IMG_002.jpg', cls: 'text-emerald-400' },
-          { text: '[3/3] Reconstructing screenshot.webp -> Injected Base EXIF  -> Saved IMG_003.jpg', cls: 'text-emerald-400' },
-          { text: '[CLEANUP] Removed 3 original files. Sanitization complete (0 GPS tags written).', cls: 'text-laser font-bold' }
-        ];
+      if (btnSimulateCli && cliSimOutput) {
+        btnSimulateCli.addEventListener('click', () => {
+          const steps = [
+            { text: '[SCAN] Found 3 supported images: photo_2026.jpg, vacation.png, screenshot.webp', cls: 'text-slate-300' },
+            { text: '[1/3] Reconstructing photo_2026.jpg -> Stripped GPS + Serial -> Saved IMG_001.jpg', cls: 'text-emerald-400' },
+            { text: '[2/3] Reconstructing vacation.png   -> Converted RGBA->RGB   -> Saved IMG_002.jpg', cls: 'text-emerald-400' },
+            { text: '[3/3] Reconstructing screenshot.webp -> Injected Base EXIF  -> Saved IMG_003.jpg', cls: 'text-emerald-400' },
+            { text: '[CLEANUP] Removed 3 original files. Sanitization complete (0 GPS tags written).', cls: 'text-laser font-bold' }
+          ];
 
-        cliSimOutput.innerHTML = '';
-        steps.forEach((step, idx) => {
-          setTimeout(() => {
-            const line = document.createElement('div');
-            line.className = step.cls;
-            line.textContent = step.text;
-            cliSimOutput.appendChild(line);
-          }, idx * 340);
+          cliSimOutput.innerHTML = '';
+          steps.forEach((step, idx) => {
+            setTimeout(() => {
+              const line = document.createElement('div');
+              line.className = step.cls;
+              line.textContent = step.text;
+              cliSimOutput.appendChild(line);
+            }, idx * 340);
+          });
         });
-      });
+      }
 
-      // FAQ Accordion
       document.querySelectorAll('.accordion-trigger').forEach((trigger) => {
         trigger.addEventListener('click', () => {
           const item = trigger.closest('.accordion-item');
+          if (!item) return;
           const isOpen = item.getAttribute('data-open') === 'true';
           document.querySelectorAll('.accordion-item').forEach((el) => el.setAttribute('data-open', 'false'));
           item.setAttribute('data-open', isOpen ? 'false' : 'true');
         });
       });
 
-      // Mobile Menu Toggle
       const mobileNavToggle = document.getElementById('mobile-nav-toggle');
       const mobileNavDrawer = document.getElementById('mobile-nav-drawer');
-      mobileNavToggle.addEventListener('click', () => {
-        const hidden = mobileNavDrawer.classList.toggle('hidden');
-        mobileNavToggle.setAttribute('aria-expanded', String(!hidden));
-      });
-      mobileNavDrawer.querySelectorAll('a').forEach((a) => {
-        a.addEventListener('click', () => {
-          mobileNavDrawer.classList.add('hidden');
-          mobileNavToggle.setAttribute('aria-expanded', 'false');
+      if (mobileNavToggle && mobileNavDrawer) {
+        mobileNavToggle.addEventListener('click', () => {
+          const hidden = mobileNavDrawer.classList.toggle('hidden');
+          mobileNavToggle.setAttribute('aria-expanded', String(!hidden));
         });
-      });
+        mobileNavDrawer.querySelectorAll('a').forEach((a) => {
+          a.addEventListener('click', () => {
+            mobileNavDrawer.classList.add('hidden');
+            mobileNavToggle.setAttribute('aria-expanded', 'false');
+          });
+        });
+      }
 
-      // Safe Clipboard Copy (execCommand fallback for sandboxed iframes)
       function showToast(msg) {
         const stack = document.getElementById('toast-stack');
+        if (!stack) return;
         const el = document.createElement('div');
         el.className = 'studio-panel px-4 py-3 rounded-xl border-laser/50 font-mono text-xs text-ivory shadow-2xl flex items-center gap-2.5 transition-all duration-300';
         el.innerHTML = `<span class="w-2 h-2 rounded-full bg-laser"></span><span>${msg}</span>`;
@@ -2152,14 +2131,25 @@ Exposure Risk  : 0.00% Location Leakage</pre>
         });
       });
 
-      // Initialize 4K 3D Neural Morph Engine on Window Load
-      window.addEventListener('resize', resize4KCanvas);
-      window.addEventListener('load', () => {
+      // Initialize 4K 3D Neural Morph Engine immediately and on DOM/window ready
+      function start3DMorphEngine() {
         resize4KCanvas();
-        buildMorphTargets();
+        if (!nodes.length) {
+          buildMorphTargets();
+        }
         handleScroll();
-        requestAnimationFrame(render3DNeuralMorph);
-      });
+        if (!rafId) {
+          rafId = requestAnimationFrame(render3DNeuralMorph);
+        }
+      }
+
+      window.addEventListener('resize', resize4KCanvas);
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start3DMorphEngine, { once: true });
+      } else {
+        start3DMorphEngine();
+      }
+      window.addEventListener('load', start3DMorphEngine, { once: true });
     })();
   </script>
 </body>
